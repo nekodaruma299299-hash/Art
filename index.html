@@ -4672,7 +4672,18 @@ function fastDirectionBlur(c,a,state){
     ar+=src[j]*al;ag+=src[j+1]*al;ab+=src[j+2]*al;aa+=al;
    }
    const i=((y-y0)*w+x-x0)*4,j=(y*W+x)*4,alpha=aa/7;
-   if(aa){const mix=amount*Math.max(.28,alpha/255);dst[i]=src[j]*(1-mix)+blendChannel(src[j],ar/aa,blend)*mix;dst[i+1]=src[j+1]*(1-mix)+blendChannel(src[j+1],ag/aa,blend)*mix;dst[i+2]=src[j+2]*(1-mix)+blendChannel(src[j+2],ab/aa,blend)*mix;dst[i+3]=src[j+3]*(1-amount)+Math.max(src[j+3],alpha)*amount;}
+   if(aa){
+    const srcMix=Math.max(.28,alpha/255);
+    const edgeSoft=.75+.25*Math.pow(Math.max(0,1-Math.sqrt(d2)/r),.7);
+    const mix=Math.max(0,Math.min(1,amount*srcMix*edgeSoft));
+    const baseR=dst[i],baseG=dst[i+1],baseB=dst[i+2],baseA=dst[i+3];
+    const layerR=blendChannel(src[j],ar/aa,blend),layerG=blendChannel(src[j+1],ag/aa,blend),layerB=blendChannel(src[j+2],ab/aa,blend);
+    dst[i]=baseR*(1-mix)+layerR*mix;
+    dst[i+1]=baseG*(1-mix)+layerG*mix;
+    dst[i+2]=baseB*(1-mix)+layerB*mix;
+    const alphaMix=Math.max(0,Math.min(1,amount*.9));
+    dst[i+3]=baseA*(1-alphaMix)+Math.max(baseA,Math.max(src[j+3],alpha))*alphaMix;
+   }
   }
   ctx.putImageData(im,x0,y0);
  }
