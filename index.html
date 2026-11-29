@@ -12944,7 +12944,7 @@ window.ArtArts=(()=>{
    if(span<45||travel<span*1.85)return null;
    return score<.345?job:null;
   }
-  return score<(job==='vampire'?.32:ultimateArts[job].advanced?.255:.225)?job:null;
+  return score<(job==='vampire'?.32:job==='kemono'?.32:ultimateArts[job].advanced?.29:.29)?job:null;
  }
  // The eye has two nested loops. Match their geometry separately so the
  // pupil can start at another edge and wind independently of the outline.
@@ -13054,7 +13054,12 @@ window.ArtArts=(()=>{
   if(ultimate){
    // The two attacker crowns have different proportions. Let the closer
    // equipped guide win, even while the ultimate is available.
-   if(shape&&R.skillGuideError(paths[0],shape.type)<ultimateSimilarity(paths,fighter.class))return {shape};
+   const trace=R.normalizedTrace(paths[0]),ultimateError=ultimateSimilarity(paths,fighter.class);
+   const rivals=[...new Set([...(R.skills(fighter.class)||[]),'slash','guard','magic'])];
+   const normalError=Math.min(...rivals.map(k=>R.skillGuideError(trace,k)));
+   // Compare equally normalized traces, including unequipped same-job guides.
+   // A small confidence margin keeps a normal skill from consuming the gauge.
+   if(normalError<=ultimateError+.025)return {shape};
    return {ultimate};
   }
   return {shape,nearMiss:!shape&&ultimateSimilarity(paths,fighter.class)<(fighter.class==='idol'?.46:.36)};
@@ -13730,7 +13735,7 @@ window.ArtArts=(()=>{
   }
   return (h>>>0).toString(36)+'-'+blocks.length;
  }
- function publicState(withImages=false){return{id:host.id,lobbyW:host.lobbyCanvas?.w||room.w,lobbyH:host.lobbyCanvas?.h||room.h,phase:host.phase,settings:host.settings,players:host.players.map(p=>({id:p.id,name:p.name,color:p.color,active:p.active,bot:p.bot})),ready:{...host.ready},equipped:{...host.equipped},stormStart:host.stormStart,celebration:host.celebration||null,teamAssignments:{...(host.teamAssignments||{})},deadline:host.deadline,now:Date.now(),fighters:host.fighters.map(p=>({id:p.id,x:p.x,y:p.y,hp:p.hp,idolStatus:p.idolStatus||{},dreamBody:p.dreamBody||0,revivePrayer:!!p.revivePrayer,maxHp:p.maxHp||100,damageDealt:p.damageDealt||0,artsBattleLog:p.artsBattleLog||null,artMatter:p.artMatter||0,crime:p.crime||0,revengeReceived:p.revengeReceived||{},divineStart:p.divineStart||0,ultimateBloodUntil:p.ultimateBloodUntil||0,ultimateNemesisUntil:p.ultimateNemesisUntil||0,ultimateTrickUntil:p.ultimateTrickUntil||0,ink:p.ink,maxInk:p.maxInk,baseMaxInk:p.baseMaxInk,baseStats:p.baseStats,confused:p.confused||0,confusedFrom:p.confusedFrom||0,lucidUntil:p.lucidUntil,jamUntil:p.jamUntil,slowFactorUntil:p.slowFactorUntil||0,beastUntil:p.beastUntil||0,carbuncleUntil:p.carbuncleUntil||0,attackDebuffUntil:p.attackDebuffUntil||0,stealUntil:p.stealUntil||0,mirageHiddenUntil:p.mirageHiddenUntil||0,mirageRevealAt:p.mirageRevealAt||0,trickPoisonUntil:p.trickPoisonUntil||0,sleepUntil:p.sleepUntil||0,sleepImmuneUntil:p.sleepImmuneUntil||0,daydreamUntil:p.daydreamUntil||0,regenUntil:p.regenUntil||0,nightmareUntil:p.nightmareUntil||0,ascensionUntil:p.ascensionUntil||0,blessingStacks:p.blessingStacks||0,stats:p.stats,class:p.class,skill:p.skill,skills:p.skills||[p.skill],skillIndex:p.skillIndex||0,team:p.team,facing:p.facing,artFacing:p.artFacing,artMotion:validArtsMotion(p.artMotion),killedBy:p.killedBy||null,guard:p.guard,guardAngle:p.guardAngle,guardWidth:p.guardWidth,guardX:p.guardX,guardY:p.guardY,guardRadius:p.guardRadius,iron:p.iron,reactor:p.reactor,inkLock:p.inkLock,slow:p.slow,pull:p.pull?{owner:p.pull.owner,end:p.pull.end}:null,stunnedUntil:p.stunnedUntil||0,auraUntil:p.auraUntil||0,armorHP:p.armorHP||0,armorMax:Math.max(30,p.armorMax||0,p.armorHP||0),armorUntil:p.armorUntil||0,immortalSeals:p.immortalSeals||0,immortalUntil:p.immortalUntil||0,rechargeUntil:p.rechargeUntil||0,nextSkill:Math.max(p.artCooldowns?.[p.skill]||0,p.artGlobalUntil||0),artCooldowns:{...(p.artCooldowns||{})},flash:p.flash,lastHitSeq:p.lastHitSeq||0,lastHitDamage:p.lastHitDamage||0,drawing:p.drawing,preview:p.drawing&&Date.now()-(p.previewAt||0)<600?p.preview||[]:[],summonCore:p.drawing&&Date.now()-(p.previewAt||0)<600?p.summonCore||null:null,moving:p.moving,active:p.active,inputAckAt:host.inputs[p.id]?.sentAt||0})),blocks:host.phase==='battle'&&host.stageHasBlueprint?[]:host.blocks,battleWallDamage:host.phase==='battle'&&host.stageHasBlueprint?host.blocks.slice(0,host.stageBaseCount).filter(b=>b.type==='wall'&&b.hp<b.maxHp).map(b=>[b.id,b.hp]):null,battleRuntimeWalls:host.phase==='battle'&&host.stageHasBlueprint?host.blocks.slice(host.stageBaseCount):null,battleBaseSignature:host.phase==='battle'&&host.stageHasBlueprint?host.stageLayoutSignature:null,battleBaseBlocks:host.phase==='battle'&&host.stageHasBlueprint&&host.sendStageBaseline?host.blocks.slice(0,host.stageBaseCount).map(b=>({...b,hp:b.maxHp})):null,stageSeed:host.stageSeed||0,stageRegions:host.stageRegions||[],shots:host.shots,effects:host.effects.map(e=>{const {petRoute,routeTarget,routeAt,...wire}=e;return wire}),ultimateActs:host.ultimateActs||[],ultimateAnnouncement:host.ultimateAnnouncement||null,killEvents:(host.killEvents||[]).filter(e=>Date.now()-e.at<6500),gimmicks:host.gimmicks||[],stageDrops:host.stageDrops||[],stageAudioEvents:host.stageAudioEvents||[],stageNPCs:host.stageNPCs||[],result:host.result,...(withImages?{art:host.art}:{})}}
+ function publicState(withImages=false){return{id:host.id,lobbyW:host.lobbyCanvas?.w||room.w,lobbyH:host.lobbyCanvas?.h||room.h,phase:host.phase,settings:host.settings,players:host.players.map(p=>({id:p.id,name:p.name,color:p.color,active:p.active,bot:p.bot})),ready:{...host.ready},equipped:{...host.equipped},stormStart:host.stormStart,celebration:host.celebration||null,teamAssignments:{...(host.teamAssignments||{})},deadline:host.deadline,now:Date.now(),fighters:host.fighters.map(p=>({id:p.id,x:p.x,y:p.y,hp:p.hp,idolStatus:p.idolStatus||{},dreamBody:p.dreamBody||0,revivePrayer:!!p.revivePrayer,maxHp:p.maxHp||100,damageDealt:p.damageDealt||0,artsBattleLog:p.artsBattleLog||null,artMatter:p.artMatter||0,crime:p.crime||0,revengeReceived:p.revengeReceived||{},divineStart:p.divineStart||0,ultimateBloodUntil:p.ultimateBloodUntil||0,ultimateNemesisUntil:p.ultimateNemesisUntil||0,ultimateTrickUntil:p.ultimateTrickUntil||0,ink:p.ink,maxInk:p.maxInk,baseMaxInk:p.baseMaxInk,baseStats:p.baseStats,confused:p.confused||0,confusedFrom:p.confusedFrom||0,lucidUntil:p.lucidUntil,anchorUntil:p.anchorUntil,linkUntil:p.linkUntil,pactUntil:p.pactUntil,fangUntil:p.fangUntil,jamUntil:p.jamUntil,slowFactorUntil:p.slowFactorUntil||0,beastUntil:p.beastUntil||0,carbuncleUntil:p.carbuncleUntil||0,attackDebuffUntil:p.attackDebuffUntil||0,stealUntil:p.stealUntil||0,mirageHiddenUntil:p.mirageHiddenUntil||0,mirageRevealAt:p.mirageRevealAt||0,trickPoisonUntil:p.trickPoisonUntil||0,sleepUntil:p.sleepUntil||0,sleepImmuneUntil:p.sleepImmuneUntil||0,daydreamUntil:p.daydreamUntil||0,regenUntil:p.regenUntil||0,nightmareUntil:p.nightmareUntil||0,ascensionUntil:p.ascensionUntil||0,blessingStacks:p.blessingStacks||0,stats:p.stats,class:p.class,skill:p.skill,skills:p.skills||[p.skill],skillIndex:p.skillIndex||0,team:p.team,facing:p.facing,artFacing:p.artFacing,artMotion:validArtsMotion(p.artMotion),killedBy:p.killedBy||null,guard:p.guard,guardAngle:p.guardAngle,guardWidth:p.guardWidth,guardX:p.guardX,guardY:p.guardY,guardRadius:p.guardRadius,iron:p.iron,reactor:p.reactor,inkLock:p.inkLock,slow:p.slow,pull:p.pull?{owner:p.pull.owner,end:p.pull.end}:null,stunnedUntil:p.stunnedUntil||0,auraUntil:p.auraUntil||0,armorHP:p.armorHP||0,armorMax:Math.max(30,p.armorMax||0,p.armorHP||0),armorUntil:p.armorUntil||0,immortalSeals:p.immortalSeals||0,immortalUntil:p.immortalUntil||0,rechargeUntil:p.rechargeUntil||0,nextSkill:Math.max(p.artCooldowns?.[p.skill]||0,p.artGlobalUntil||0),artCooldowns:{...(p.artCooldowns||{})},flash:p.flash,lastHitSeq:p.lastHitSeq||0,lastHitDamage:p.lastHitDamage||0,drawing:p.drawing,preview:p.drawing&&Date.now()-(p.previewAt||0)<600?p.preview||[]:[],summonCore:p.drawing&&Date.now()-(p.previewAt||0)<600?p.summonCore||null:null,moving:p.moving,active:p.active,inputAckAt:host.inputs[p.id]?.sentAt||0})),blocks:host.phase==='battle'&&host.stageHasBlueprint?[]:host.blocks,battleWallDamage:host.phase==='battle'&&host.stageHasBlueprint?host.blocks.slice(0,host.stageBaseCount).filter(b=>b.type==='wall'&&b.hp<b.maxHp).map(b=>[b.id,b.hp]):null,battleRuntimeWalls:host.phase==='battle'&&host.stageHasBlueprint?host.blocks.slice(host.stageBaseCount):null,battleBaseSignature:host.phase==='battle'&&host.stageHasBlueprint?host.stageLayoutSignature:null,battleBaseBlocks:host.phase==='battle'&&host.stageHasBlueprint&&host.sendStageBaseline?host.blocks.slice(0,host.stageBaseCount).map(b=>({...b,hp:b.maxHp})):null,stageSeed:host.stageSeed||0,stageRegions:host.stageRegions||[],shots:host.shots,effects:host.effects.map(e=>{const {petRoute,routeTarget,routeAt,...wire}=e;return wire}),ultimateActs:host.ultimateActs||[],ultimateAnnouncement:host.ultimateAnnouncement||null,killEvents:(host.killEvents||[]).filter(e=>Date.now()-e.at<6500),gimmicks:host.gimmicks||[],stageDrops:host.stageDrops||[],stageAudioEvents:host.stageAudioEvents||[],stageNPCs:host.stageNPCs||[],result:host.result,...(withImages?{art:host.art}:{})}}
  const artsLastSent=new WeakMap();
  function sendAll(withImages=false){
   if(!host||!isHost)return;
@@ -15992,7 +15997,16 @@ artsFortAreaHit(owner,e,now);   }for(const p of artsEnemyHitTargets(owner,now)){
   }catch{}
  }
 
- function receive(m){if(m.type==='gameArtsFeedback'){hint(m.text);return}if(m.type!=='gameArtsState'||!m.state)return;const old=view;view=m.state;
+ let lastCancelNotice={reason:'',at:0};
+ function notifyCastCancelled(message){
+  if(message.ok!==false)return;
+  const text=String(message.text||''),reason=text.includes('射程外')?'range':text.includes('インク不足')?'ink':'';
+  if(!reason)return;
+  const now=Date.now();if(lastCancelNotice.reason===reason&&now-lastCancelNotice.at<1800)return;
+  lastCancelNotice={reason,at:now};
+  toast(reason==='range'?'射程外のため、描いた技をキャンセルしました。':text.startsWith('インク不足です（')?'インク不足で発動できませんでした。'+text.slice('インク不足です'.length):'インク不足で発動できませんでした。');
+ }
+ function receive(m){if(m.type==='gameArtsFeedback'){hint(m.text);notifyCastCancelled(m);return}if(m.type!=='gameArtsState'||!m.state)return;const old=view;view=m.state;
   restoreBattleWorld(old);
   {const sz=view.settings?.stageSize||'medium';R.setWorldSize(sz==='small'?760:sz==='large'?2200:1120,sz==='small'?760:sz==='large'?2200:1120)}if(view.phase==='lobby'){room.w=view.lobbyW||room.w;room.h=view.lobbyH||room.h}if(old?.id===view.id&&old?.ready?.[localId]&&!view.ready?.[localId]&&view.phase==='create')submitted='';updateDamageShakes(old,view);receiveArtsKills(view);hearArtsStageAudio(view);offset=view.now-Date.now();if(view.celebration&&(!old?.celebration||old.id!==view.id)){stopInput();if(view.celebration.winners?.includes(localId))window.ArtSound?.play('arts_victory_new',7,true);uiKey='';} room.artsSettings=view.settings;if(old?.fighters?.find(p=>p.id===localId)?.hp>0&&view.fighters.find(p=>p.id===localId)?.hp<=0)stopInput();if(!view.art&&old?.id===view.id)view.art=old.art;if(view.art){for(const [id,a]of Object.entries(view.art)){if(!a.image||images.get(id)?.src===a.image)continue;const img=new Image();img.src=a.image;images.set(id,img)}}
  if(view.phase==='create'&&(old?.id!==view.id||old?.phase==='lobby')){
@@ -16961,8 +16975,9 @@ finishPaint(false)};
   x.restore();return true;
  }
  function drawAdvancedStatus(x,p,pos,now){
-  const labels=[];if(p.sleepUntil>now)labels.push('睡眠');if(p.daydreamUntil>now)labels.push('夢想・回復中');if(p.nightmareUntil>now)labels.push('悪夢を詠唱中 '+Math.ceil((p.nightmareUntil-now)/1000)+'秒');if(p.ascensionUntil>now)labels.push('覚醒 ×2');if(p.regenUntil>now)labels.push('再生 '+Math.ceil((p.regenUntil-now)/1000)+'秒');
-  if(!labels.length&&!p.blessingStacks)return;x.save();x.textAlign='center';x.font='bold 12px sans-serif';x.fillStyle=p.sleepUntil>now?'#685da4':'#a47720';x.fillText(labels.join(' / '),pos.x,pos.y-68);
+  if(!(p.nightmareUntil>now||p.regenUntil>now||p.ascensionUntil>now||p.blessingStacks))return;
+  x.save();x.textAlign='center';x.font='bold 12px sans-serif';x.fillStyle='#a47720';
+  if(p.nightmareUntil>now)x.fillText('悪夢を詠唱中 '+Math.ceil((p.nightmareUntil-now)/1000)+'秒',pos.x,pos.y-68);
   if(p.blessingStacks){x.font='11px sans-serif';x.fillText('祝福 ×'+p.blessingStacks,pos.x,pos.y+80)}
   if(p.regenUntil>now){x.strokeStyle='#68d59f';x.globalAlpha=.48+.18*Math.sin(now/240);x.lineWidth=2;x.beginPath();x.arc(pos.x,pos.y,39,0,Math.PI*2);x.stroke();x.globalAlpha=1;}if(p.ascensionUntil>now){x.strokeStyle='#edc568';x.shadowColor='#fff1ae';x.shadowBlur=14;x.lineWidth=3;x.beginPath();x.arc(pos.x,pos.y,46+Math.sin(now/100)*3,0,Math.PI*2);x.stroke()}x.restore();
  }
@@ -17283,7 +17298,7 @@ finishPaint(false)};
  x.restore();
  }
  function drawFighterStatus(x,p,pos,now){
- drawIdolStatus(x,p,pos,now);
+ drawArtsStatus(x,p,pos,now,true);
  x.save();x.translate(pos.x,pos.y);
  if(p.revivePrayer){
   x.save();x.translate(p.dreamBody?-26:0,-88);
@@ -17294,7 +17309,7 @@ finishPaint(false)};
   x.beginPath();x.moveTo(0,-6);x.lineTo(2.4,-3);x.lineTo(0,0);x.lineTo(-2.4,-3);x.closePath();x.fillStyle='#267e75';x.fill();x.restore();
  }
  if(p.dreamBody){x.save();x.textAlign='center';x.font='bold 17px sans-serif';x.lineWidth=3;x.strokeStyle='#382e43';x.fillStyle='#bdb6ff';x.strokeText('夢 ∞',0,-81);x.fillText('夢 ∞',0,-81);x.restore()}
- if(p.auraUntil>now){x.strokeStyle='#f68a66';x.lineWidth=2;x.shadowColor='#ff9577';x.shadowBlur=9;for(let i=0;i<8;i++){const a=i*Math.PI/4+now/1800,rr=35+Math.sin(now/160+i)*4;x.beginPath();x.moveTo(Math.cos(a)*rr,Math.sin(a)*rr);x.lineTo(Math.cos(a)*(rr+9),Math.sin(a)*(rr+9));x.stroke()}x.shadowBlur=0;x.font='bold 11px sans-serif';x.textAlign='center';x.fillStyle='#b34636';x.fillText('攻撃力 ×1.5',0,67)}
+ if(p.auraUntil>now){x.strokeStyle='#f68a66';x.lineWidth=2;x.shadowColor='#ff9577';x.shadowBlur=9;for(let i=0;i<8;i++){const a=i*Math.PI/4+now/1800,rr=35+Math.sin(now/160+i)*4;x.beginPath();x.moveTo(Math.cos(a)*rr,Math.sin(a)*rr);x.lineTo(Math.cos(a)*(rr+9),Math.sin(a)*(rr+9));x.stroke()}x.shadowBlur=0}
  if(p.armorHP>0){
   // A softly breathing protective aura follows every armored fighter.
   const pulse=.5+.5*Math.sin(now/260+(p.x||0)*.012),rad=42+pulse*3;
@@ -17307,14 +17322,14 @@ finishPaint(false)};
   x.save();x.textAlign='center';x.font='bold 12px sans-serif';
   const stacks=Math.max(0,Math.min(3,p.immortalSeals||0));
   for(let i=0;i<stacks;i++){const cx=(i-(stacks-1)/2)*21;x.fillStyle='#f4c84d';x.strokeStyle='#946b12';x.lineWidth=1.7;x.beginPath();x.moveTo(cx-8,-71);x.lineTo(cx+8,-71);x.lineTo(cx+7,-61);x.lineTo(cx,-54);x.lineTo(cx-7,-61);x.closePath();x.fill();x.stroke();}
-  if(p.immortalUntil>now){x.strokeStyle='#f5d351';x.lineWidth=4;x.shadowColor='#f9df6b';x.shadowBlur=15;x.beginPath();x.arc(0,0,48,0,Math.PI*2);x.stroke();x.shadowBlur=0;x.fillStyle='#e5b932';x.fillText('無敵 '+((p.immortalUntil-now)/1000).toFixed(1)+'秒',0,-81);}
+  if(p.immortalUntil>now){x.strokeStyle='#f5d351';x.lineWidth=4;x.shadowColor='#f9df6b';x.shadowBlur=15;x.beginPath();x.arc(0,0,48,0,Math.PI*2);x.stroke();x.shadowBlur=0;}
   x.restore();
  }
- if(p.rechargeUntil>now){x.strokeStyle='#a79be3';x.lineWidth=2;x.beginPath();x.arc(0,0,38,0,Math.PI*2);x.stroke();x.fillStyle='#7260b2';x.font='bold 11px sans-serif';x.textAlign='center';x.fillText('インク回復中',0,67)}
+ if(p.rechargeUntil>now){x.strokeStyle='#a79be3';x.lineWidth=2;x.beginPath();x.arc(0,0,38,0,Math.PI*2);x.stroke()}
  if(p.iron>now){x.strokeStyle='#b5e8ff';x.fillStyle='#90d1ef18';x.lineWidth=2;x.shadowColor='#a2dfff';x.shadowBlur=10;
   x.beginPath();for(let i=0;i<=6;i++){const a=i*Math.PI/3-Math.PI/2;i?x.lineTo(Math.cos(a)*39,Math.sin(a)*43):x.moveTo(Math.cos(a)*39,Math.sin(a)*43)}x.fill();x.stroke();x.shadowBlur=0;x.strokeStyle='#f1fcff';x.beginPath();x.arc(0,0,46,-Math.PI/2,-Math.PI/2+Math.PI*2*R.clamp((p.iron-now)/15000,0,1));x.stroke();
  }
- if(p.pull||p.stunnedUntil>now){x.shadowBlur=0;x.strokeStyle='#ffdd80';x.lineWidth=2;x.beginPath();x.ellipse(0,-38,24,7,0,0,Math.PI*2);x.stroke();for(let i=0;i<3;i++){const a=now/200+i*Math.PI*2/3,px=Math.cos(a)*24,py=-38+Math.sin(a)*7;x.fillStyle='#fff1b3';x.beginPath();for(let j=0;j<=8;j++){const b=j*Math.PI/4,rr=j%2?2:5;j?x.lineTo(px+Math.cos(b)*rr,py+Math.sin(b)*rr):x.moveTo(px+Math.cos(b)*rr,py+Math.sin(b)*rr)}x.fill()}x.font='bold 12px sans-serif';x.textAlign='center';x.fillStyle='#80501f';x.fillText(p.pull?'引き寄せ中':'行動不能 '+Math.max(0,(p.stunnedUntil-now)/1000).toFixed(1)+'s',0,56)}
+ if(p.pull||p.stunnedUntil>now){x.shadowBlur=0;x.strokeStyle='#ffdd80';x.lineWidth=2;x.beginPath();x.ellipse(0,-38,24,7,0,0,Math.PI*2);x.stroke();for(let i=0;i<3;i++){const a=now/200+i*Math.PI*2/3,px=Math.cos(a)*24,py=-38+Math.sin(a)*7;x.fillStyle='#fff1b3';x.beginPath();for(let j=0;j<=8;j++){const b=j*Math.PI/4,rr=j%2?2:5;j?x.lineTo(px+Math.cos(b)*rr,py+Math.sin(b)*rr):x.moveTo(px+Math.cos(b)*rr,py+Math.sin(b)*rr)}x.fill()}x.font='bold 12px sans-serif';x.textAlign='center';x.fillStyle='#80501f';if(p.pull)x.fillText('引き寄せ中',0,56)}
  x.restore();
  if(p.pull){const owner=view.fighters.find(q=>q.id===p.pull.owner);if(owner){x.save();x.strokeStyle='#d8ad78';x.lineWidth=3;x.setLineDash([6,4]);x.beginPath();x.moveTo(owner.x,owner.y);x.lineTo(pos.x,pos.y);x.stroke();x.restore()}}
  }
@@ -17343,7 +17358,7 @@ finishPaint(false)};
  // Visual-only effects: use replicated effect timestamps; never change combat state.
  function drawNewArtEffect(x,e,now){
  if(e.idolStructure||['idolPulse','idolApply','idolBreak','idolCastWave','idolSpeakerWave'].includes(e.type)){drawIdolEffect(x,e,now);return true}
- if(e.type==='summonBody')drawIdolStatus(x,e,e,now);
+ if(e.type==='summonBody')drawArtsStatus(x,e,e,now);
  if(!['counterField','counterSlashVisual','immortalSealCast','immortalTriggered','hookFlight','hook','reflect','confusion','summonBody','smoke','charge','creatureHealZone','creatureFur','creatureSpawn','carbunclePulse','bloodRitual','bloodSoul','bloodSlash','blood_seeker','beast_boost','petAttack','petHit','petDeath'].includes(e.type))return false;
  const age=Math.max(0,now-e.start),life=Math.max(1,e.end-e.start),t=R.clamp(age/life,0,1),fade=R.clamp((e.end-now)/250,0,1),r=Math.max(1,e.r||30);
  x.save();const fieldOwner=e.type==='counterField'?view?.fighters?.find(p=>p.id===e.owner):null;x.translate(fieldOwner?.x??e.x,fieldOwner?.y??e.y);x.lineCap='round';x.lineJoin='round';x.globalAlpha=fade;x.lineWidth=3;
@@ -17767,27 +17782,6 @@ finishPaint(false)};
  x.shadowBlur=0;x.strokeStyle='#405586';x.lineWidth=1.8;
  for(const side of [-1,1]){x.beginPath();x.arc(side*r*.4,-r*.15,r*.18,Math.PI,Math.PI*2);x.stroke()}
  x.beginPath();x.arc(0,r*.05,r*.4,0,Math.PI);x.stroke();x.restore();
- }
-
- function drawTrickStatusMark(x,kind,cx,cy,now){
-  x.save();x.translate(cx,cy);x.lineCap='round';x.lineJoin='round';
-  const poison=kind==='poison',slow=kind==='slow';
-  const edge=poison?'#4f9c74':slow?'#668fc5':'#9b69d3',light=poison?'#d8ffda':slow?'#e6faff':'#f6e6ff';
-  x.fillStyle='#18233cbd';x.strokeStyle=edge;x.lineWidth=1.5;x.beginPath();x.arc(0,0,10,0,Math.PI*2);x.fill();x.stroke();
-  x.strokeStyle=light;x.lineWidth=1.6;
-  if(poison){
-   // Unique poison mark: hooked venom-drop with three small thorn tips, no skull/emoji.
-   x.beginPath();x.moveTo(0,-6.5);x.bezierCurveTo(-3,-3,-5,0,-4,3);x.quadraticCurveTo(-2.5,7,1,5.5);x.quadraticCurveTo(6,3,4,-1);x.quadraticCurveTo(2.5,-4,0,-6.5);x.stroke();
-   x.beginPath();x.moveTo(1,-3);x.lineTo(4,-5.5);x.moveTo(-3,1);x.lineTo(-6,0);x.moveTo(1.5,4);x.lineTo(4,6);x.stroke();
-  }else if(slow){
-   // Mist mark: three curved, tapering wind trails.
-   for(let i=0;i<3;i++){const yy=-4+i*3.5;x.beginPath();x.moveTo(-6,yy);x.bezierCurveTo(-1,yy-4,1,yy+4,6,yy-1);x.stroke()}
-   x.fillStyle='#b9efff';x.beginPath();x.arc(-5,-5.5,1.5,0,Math.PI*2);x.fill();
-  }else{
-   // Confusion mark: a hand-drawn inward spiral.
-   x.beginPath();for(let i=0;i<=24;i++){const t=i/24,a=t*Math.PI*3.2-.3,r=6*(1-t)+.7;if(i)x.lineTo(Math.cos(a)*r,Math.sin(a)*r);else x.moveTo(Math.cos(a)*r,Math.sin(a)*r)}x.stroke();
-  }
-  x.restore();
  }
 
  function ultimateFxPalette(job){
@@ -18468,25 +18462,66 @@ function drawUltimateWorld(x,now){
   }
   c.restore();
  }
- function drawIdolStatus(ctx,actor,position,now){
+ const ARTS_TIMED_STATUS = [
+  // [timer, symbol, color, typical duration in milliseconds]
+  ['auraUntil','攻','#f68a66',8000],
+  ['iron','防','#b5e8ff',15000],
+  ['reactor','炉','#55a7cf',9000],
+  ['regenUntil','癒','#68d59f',15000],
+  ['ascensionUntil','覚','#edc568',15000],
+  ['immortalUntil','無','#f5d351',5000],
+  ['rechargeUntil','墨','#a79be3',1000],
+  ['daydreamUntil','夢','#c4a8ff',4000],
+  ['stealUntil','吸','#f08da9',10000],
+  ['beastUntil','獣','#ffd096',12000],
+  ['carbuncleUntil','宝','#75e4be',4000],
+  ['lucidUntil','明','#bdb6ff',8000],
+  ['anchorUntil','錨','#b4cfff',20000],
+  ['linkUntil','絆','#efc08b',8000],
+  ['pactUntil','契','#ff99b7',18000],
+  ['confused','乱','#c394f2',10000],
+  ['trickPoisonUntil','毒','#78d49d',10000],
+  ['inkLock','禁','#ed8bb2',5000],
+  ['attackDebuffUntil','弱','#e995ac',8000],
+  ['sleepUntil','眠','#ac9de7',120000],
+  ['stunnedUntil','止','#ffdd80',3000],
+  ['fangUntil','牙','#f5a4a4',3000],
+ ];
+ function drawArtsStatus(ctx,actor,position,now,includeArts=false){
   const active=Object.entries(actor.idolStatus||{}).filter(([,v])=>Number.isFinite(v?.until)&&v.until>now);
+  if(includeArts){
+   for(const [key,symbol,color,duration] of ARTS_TIMED_STATUS){
+    const until=actor[key];
+    if(Number.isFinite(until)&&until>now)active.push([key,{until,started:until-duration,symbol,color}]);
+   }
+   const mist=actor.slowFactorUntil>now;
+   const until=mist?actor.slowFactorUntil:actor.slow;
+   if(Number.isFinite(until)&&until>now){
+    active.push(['slow',{until,started:until-(mist?10000:2000),symbol:'遅',color:'#92b9ec'}]);
+   }
+  }
   if(!active.length||!Number.isFinite(position?.x)||!Number.isFinite(position?.y))return;
   active.sort((a,b)=>(a[1].until-now)-(b[1].until-now));
   const visible=active.slice(0,4),hidden=active.length-visible.length;
   // Compact horizontal pills sit ABOVE the player's name: team name y=-79; solo name y=-49.
   // The entire effect row has a fixed 21px height and never stacks over the name.
   const teamMode=view?.settings?.teams==='teams';
-  const y=teamMode?-112:-82,cellW=49,cellH=21,gap=3;
+  const extraClearance=!teamMode&&(actor.revivePrayer||actor.dreamBody)?23:0;
+  const y=(teamMode?-112:-82)-extraClearance,cellW=49,cellH=21,gap=3;
   const totalW=visible.length*cellW+(visible.length-1)*gap+(hidden?25:0);
   ctx.save();ctx.translate(position.x-totalW/2,position.y+y);ctx.textAlign='center';ctx.textBaseline='middle';
   for(let i=0;i<visible.length;i++){
-   const [key,e]=visible[i],remain=Math.max(0,(e.until-now)/1000),color=idolFxColor(key);
+   const [key,e]=visible[i],remain=Math.max(0,(e.until-now)/1000),color=e.color||idolFxColor(key);
    const duration=Math.max(1000,e.until-(Number.isFinite(e.started)?e.started:e.until-10000));
    const fraction=R.clamp((e.until-now)/duration,0,1),ending=remain<=3,x=i*(cellW+gap);
    ctx.save();ctx.translate(x,0);ctx.globalAlpha=ending?.82+.16*Math.sin(now/145):.96;
    ctx.fillStyle='rgba(13,23,38,.9)';ctx.strokeStyle=ending?'#ffe49b':color;ctx.lineWidth=1.3;
    ctx.beginPath();ctx.roundRect(0,0,cellW,cellH,6);ctx.fill();ctx.stroke();
-   ctx.save();ctx.translate(11,9);ctx.strokeStyle=color;ctx.lineWidth=2;idolFxGlyph(ctx,key,9);ctx.restore();
+   if(e.symbol){
+    ctx.font='bold 11px system-ui,sans-serif';ctx.fillStyle=color;ctx.fillText(e.symbol,11,9);
+   }else{
+    ctx.save();ctx.translate(11,9);ctx.strokeStyle=color;ctx.lineWidth=2;idolFxGlyph(ctx,key,9);ctx.restore();
+   }
    ctx.font='bold 11px system-ui,sans-serif';ctx.fillStyle=ending?'#ffe49b':'#fff';
    const seconds=remain>=1?Math.ceil(remain)+'s':remain.toFixed(1)+'s';
    ctx.fillText(seconds,33,9,28);
@@ -18844,7 +18879,7 @@ function drawBattleOutcome(x,canvas,now){
   }
   x.restore();
  }
- for(const n of view.stageNPCs||[]){if(n.hp<=0)continue;drawIdolStatus(x,n,n,now);x.save();x.translate(n.x,n.y);if(n.phase==='warning'){x.save();x.strokeStyle='#ff637e';x.setLineDash([8,5]);x.beginPath();x.moveTo(0,0);x.lineTo(n.chargeX-n.x,n.chargeY-n.y);x.stroke();x.restore()}x.fillStyle='#9071ae';x.fillRect(-27,-8,9,23);x.fillRect(18,-8,9,23);x.fillRect(-16,14,11,12);x.fillRect(5,14,11,12);x.fillStyle='#674d8c';x.strokeStyle='#d4b9ff';x.lineWidth=3;x.beginPath();x.roundRect(-21,-18,42,36,9);x.fill();x.stroke();x.fillStyle='#b8f7ff';x.fillRect(-10,-7,7,8);x.fillRect(5,-7,7,8);x.fillStyle='#ff9fcf';x.beginPath();x.moveTo(0,13);x.bezierCurveTo(-13,5,-5,-3,0,3);x.bezierCurveTo(5,-3,13,5,0,13);x.fill();x.fillStyle='#28334a';x.fillRect(-22,-29,44,5);x.fillStyle='#b690eb';x.fillRect(-22,-29,44*Math.max(0,n.hp/n.maxHp),5);x.restore();}
+ for(const n of view.stageNPCs||[]){if(n.hp<=0)continue;drawArtsStatus(x,n,n,now);x.save();x.translate(n.x,n.y);if(n.phase==='warning'){x.save();x.strokeStyle='#ff637e';x.setLineDash([8,5]);x.beginPath();x.moveTo(0,0);x.lineTo(n.chargeX-n.x,n.chargeY-n.y);x.stroke();x.restore()}x.fillStyle='#9071ae';x.fillRect(-27,-8,9,23);x.fillRect(18,-8,9,23);x.fillRect(-16,14,11,12);x.fillRect(5,14,11,12);x.fillStyle='#674d8c';x.strokeStyle='#d4b9ff';x.lineWidth=3;x.beginPath();x.roundRect(-21,-18,42,36,9);x.fill();x.stroke();x.fillStyle='#b8f7ff';x.fillRect(-10,-7,7,8);x.fillRect(5,-7,7,8);x.fillStyle='#ff9fcf';x.beginPath();x.moveTo(0,13);x.bezierCurveTo(-13,5,-5,-3,0,3);x.bezierCurveTo(5,-3,13,5,0,13);x.fill();x.fillStyle='#28334a';x.fillRect(-22,-29,44,5);x.fillStyle='#b690eb';x.fillRect(-22,-29,44*Math.max(0,n.hp/n.maxHp),5);x.restore();}
  for(const e of view.effects||[]){if(e.type!=='stageNpcZap'||now>=e.end)continue;x.save();x.globalAlpha=Math.max(0,(e.end-now)/(e.end-e.start));x.strokeStyle='#b9a3ff';x.shadowColor='#b7a2ff';x.shadowBlur=14;x.lineWidth=4;x.beginPath();x.moveTo(e.x,e.y);x.lineTo((e.x+e.tx)/2+11,(e.y+e.ty)/2-12);x.lineTo(e.tx,e.ty);x.stroke();x.restore();}
 
  const me=view.fighters.find(p=>p.id===localId);if(me&&(me.pull||me.stunnedUntil>now)&&(gesture||strokes.length||paintMode))finishPaint(true);for(const p of view.fighters){if(!p.active||(p.hp<=0&&!damageShakes.has(p.id)&&!view.celebration))continue;const inBush=view.blocks.some(b=>b.type==='bush'&&R.intersects(p.x,p.y,1,b)),bushHidden=inBush&&p.flash<now&&!p.drawing;
@@ -18915,10 +18950,7 @@ function drawBattleOutcome(x,canvas,now){
   if(view.settings.teams==='teams'){
    const tint=p.team===0?'#43aef8':'#ff6686';x.save();x.shadowColor=tint;x.shadowBlur=14;x.strokeStyle=tint;x.lineWidth=p.id===localId?5:4;x.beginPath();x.ellipse(pos.x,pos.y-6,35,40,0,0,Math.PI*2);x.stroke();x.shadowBlur=0;x.fillStyle=tint;x.beginPath();x.roundRect(pos.x-32,pos.y-74,64,18,5);x.fill();x.textAlign='center';x.font='bold 11px sans-serif';x.fillStyle='#fff';x.fillText(p.team===0?'青チーム':'赤チーム',pos.x,pos.y-61);x.restore();
   }
-  if(p.id===localId){x.strokeStyle='#7053a3';x.lineWidth=3;x.beginPath();x.ellipse(pos.x,pos.y+21,29,11,0,0,Math.PI*2);x.stroke()}for(const [buff,color,n]of [[p.reactor,'#55a7cf',5]])if(buff>now){x.strokeStyle=color;x.lineWidth=3;x.beginPath();for(let i=0;i<=n;i++){const a=i*Math.PI*2/n;x.lineTo(pos.x+Math.sin(a)*35,pos.y-Math.cos(a)*35)}x.stroke()}drawFighterStatus(x,p,pos,now);drawAdvancedStatus(x,p,pos,now);if(p.confused>now||p.slowFactorUntil>now||p.trickPoisonUntil>now){
-   const status=[...(p.confused>now?['confusion']:[]),...(p.slowFactorUntil>now?['slow']:[]),...(p.trickPoisonUntil>now?['poison']:[])];
-   status.forEach((kind,i)=>drawTrickStatusMark(x,kind,pos.x+(i-(status.length-1)/2)*23,pos.y-100,now));
-  }if(p.inkLock>now){x.fillStyle='#a33a64';x.font='bold 13px sans-serif';x.fillText('回復禁止',pos.x,pos.y+62)}x.fillStyle=view.settings.teams==='teams'?'#1a293e':'#493e53';x.font='bold 13px sans-serif';x.textAlign='center';x.fillText(player?.name||'',pos.x,pos.y-(view.settings.teams==='teams'?79:49));x.fillStyle='#27364b';x.fillRect(pos.x-26,pos.y-43,52,6);x.fillStyle=view.settings.teams==='teams'?(p.team===0?'#43aef8':'#ff6686'):'#7ca865';x.fillRect(pos.x-26,pos.y-43,52*R.clamp(p.hp/(p.maxHp||100),0,1),6);if(p.drawing){x.fillStyle='#c16f3c';x.fillText('描画中',pos.x,pos.y+46)}x.globalAlpha=1;}
+  if(p.id===localId){x.strokeStyle='#7053a3';x.lineWidth=3;x.beginPath();x.ellipse(pos.x,pos.y+21,29,11,0,0,Math.PI*2);x.stroke()}for(const [buff,color,n]of [[p.reactor,'#55a7cf',5]])if(buff>now){x.strokeStyle=color;x.lineWidth=3;x.beginPath();for(let i=0;i<=n;i++){const a=i*Math.PI*2/n;x.lineTo(pos.x+Math.sin(a)*35,pos.y-Math.cos(a)*35)}x.stroke()}drawFighterStatus(x,p,pos,now);drawAdvancedStatus(x,p,pos,now);x.fillStyle=view.settings.teams==='teams'?'#1a293e':'#493e53';x.font='bold 13px sans-serif';x.textAlign='center';x.fillText(player?.name||'',pos.x,pos.y-(view.settings.teams==='teams'?79:49));x.fillStyle='#27364b';x.fillRect(pos.x-26,pos.y-43,52,6);x.fillStyle=view.settings.teams==='teams'?(p.team===0?'#43aef8':'#ff6686'):'#7ca865';x.fillRect(pos.x-26,pos.y-43,52*R.clamp(p.hp/(p.maxHp||100),0,1),6);if(p.drawing){x.fillStyle='#c16f3c';x.fillText('描画中',pos.x,pos.y+46)}x.globalAlpha=1;}
  // Gunner launch cues are driven by the authoritative projectile fireAt time.
  // A burst sounds on EVERY round; spread and repulse have just one cue per salvo.
  const presentGunRounds=new Set();
