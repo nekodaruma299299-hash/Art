@@ -4656,14 +4656,17 @@ function effect(c,a){
  if(a.tool!=='blur'||!a.blurSettings)return legacyBlurEffect(c,a);
  const ctx=c.getContext('2d',{willReadFrequently:true}),r=Math.max(2,a.size/2),strength=Math.max(0,Math.min(1,a.strength/100));
  const blurCfg=a.tool==='blur'?blurToolSettings(a):null;
+ const enhanced=blurCfg.flow!=='off'&&a.blurSettings?.powerVersion===2;
+ const reach=enhanced?Math.max(2,blurCfg.length/100*Math.max(6,r*(1.1+1.9*strength))):0;
+ const pad=enhanced?Math.ceil(reach*1.4+8):4;
  for(let n=0;n<a.points.length;n++){
   const p=a.points[n],last=a.points[Math.max(0,n-1)];
   if(a.tool==='warp'&&n===0)continue;
-  let x0=Math.max(0,Math.floor(p[0]-r-4)),y0=Math.max(0,Math.floor(p[1]-r-4)),w=Math.min(c.width-x0,Math.ceil(r*2+8)),h=Math.min(c.height-y0,Math.ceil(r*2+8));
+  let x0=Math.max(0,Math.floor(p[0]-r-pad)),y0=Math.max(0,Math.floor(p[1]-r-pad)),w=enhanced?Math.min(c.width,Math.ceil(p[0]+r+pad))-x0:Math.min(c.width-x0,Math.ceil(r*2+8)),h=enhanced?Math.min(c.height,Math.ceil(p[1]+r+pad))-y0:Math.min(c.height-y0,Math.ceil(r*2+8));
   if(w<1||h<1)continue;
   let im=ctx.getImageData(x0,y0,w,h),src=new Uint8ClampedArray(im.data),dst=im.data,dx=(p[0]-last[0])*strength,dy=(p[1]-last[1])*strength;
   let radius=Math.max(1,Math.round(1+strength*4)),sums;
-  if(a.tool==='blur'){
+  if(a.tool==='blur'&&(!enhanced||Math.hypot(dx,dy)<=.01)){
    sums=Array.from({length:4},()=>new Float64Array((w+1)*(h+1)));
    for(let y=0;y<h;y++){
     let row=[0,0,0,0];
@@ -4678,7 +4681,7 @@ function effect(c,a){
   }
   const motionLen=Math.hypot(dx,dy);
   const ux=motionLen?dx/motionLen:1,uy=motionLen?dy/motionLen:0,px=-uy,py=ux;
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  for(let y=enhanced?Math.max(0,Math.floor(p[1]-r-y0)):0;y<(enhanced?Math.min(h,Math.ceil(p[1]+r-y0)):h);y++)for(let x=enhanced?Math.max(0,Math.floor(p[0]-r-x0)):0;x<(enhanced?Math.min(w,Math.ceil(p[0]+r-x0)):w);x++){
    let dist=Math.hypot(x+x0-p[0],y+y0-p[1]);if(dist>=r)continue;
    let fall=Math.pow(1-dist/r,2),i=(y*w+x)*4;
    if(a.tool==='warp'){
@@ -4694,14 +4697,14 @@ function effect(c,a){
    let blurred;
    const directional=blurCfg.flow!=='off'&&motionLen>.01;
    if(directional){
-    const len=Math.max(2,(blurCfg.length/100)*Math.max(6,r*1.1));
-    const samples=Math.max(5,Math.round(5+len/2.4));
+    const len=enhanced?reach:Math.max(2,(blurCfg.length/100)*Math.max(6,r*1.1));
+    const samples=enhanced?Math.min(25,Math.max(9,Math.round(5+len/2.4))):Math.max(5,Math.round(5+len/2.4));
     const strandness=blurCfg.flow==='strand'?blurCfg.strand/100:0;
     const jitter=blurCfg.jitter/100;
     const laneBase=(blurNoise(x+x0,y+y0,2)-.5)*len*.18*(strandness*1.8+jitter*.6);
     let acc=[0,0,0,0],weightSum=0;
     for(let s=0;s<samples;s++){
-     const t=s/(samples-1)*2-1,weight=1-Math.abs(t)*.72;
+     const t=s/(samples-1)*2-1,weight=1-Math.abs(t)*(enhanced?.25:.72);
      let lateral=0;
      if(blurCfg.flow==='strand')lateral=laneBase+Math.sin(t*6.283+(x+x0)*0.09+(y+y0)*0.05)*(1.2+strandness*3);
      else lateral=(blurNoise(x+x0+s*3,y+y0+s*5,3)-.5)*jitter*1.2;
@@ -4718,7 +4721,7 @@ function effect(c,a){
     blurred=[];
     for(let k=0;k<4;k++)blurred[k]=k===3?avg[3]:(avg[3]?avg[k]*255/avg[3]:0);
    }
-   const amount=Math.max(0,Math.min(1,fall*strength));
+   const amount=Math.max(0,Math.min(1,enhanced&&directional?strength*Math.pow(1-dist/r,2-1.5*strength)*(1+1.4*strength):fall*strength));
    const alphaBlend=(blurred[3]??src[i+3])/255;
    for(let k=0;k<3;k++){
     const mixed=blendChannel(src[i+k],Math.max(0,Math.min(255,blurred[k])),blurCfg.blend);
@@ -6406,11 +6409,11 @@ function paintSelectionPreview(ctx){
  ctx.restore();ctx.save();ctx.translate(a.cx+a.dx,a.cy+a.dy);ctx.rotate(a.angle*Math.PI/180);ctx.scale(a.scale*a.flipX,a.scale*a.flipY);ctx.translate(-a.cx,-a.cy);ctx.beginPath();for(const ring of a.points.rings||[a.points]){ring.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath()}ctx.setLineDash([6/prefs.view.z,4/prefs.view.z]);ctx.lineWidth=1.5/prefs.view.z/a.scale;ctx.strokeStyle='#159ca6';ctx.stroke();ctx.restore();
 }
 function renderOverlay(){if(window.ArtDot?.preview())return;
- if(!engine)return;if(!stroke||!['warp','blur','colorConvert'].includes(stroke.tool))releaseEffectPreview();updateBrushCursor();updateSnapOutline();const c=$('#overlay'),x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);
+ if(!engine)return;if(!stroke||deferredDirectionBlur(stroke)||!['warp','blur','colorConvert'].includes(stroke.tool))releaseEffectPreview();updateBrushCursor();updateSnapOutline();const c=$('#overlay'),x=c.getContext('2d');x.clearRect(0,0,c.width,c.height);
  if(selection){releasePenPreview();paintSelectionPreview(x)}
- else{releaseSelectionPreview();if(stroke?.tool==='colorConvert'){
-  // Color conversion is committed once at pointer-up. Avoid copying the full
-  // layer and converting every historical point on each pointermove (iPad lag).
+ else{releaseSelectionPreview();if(stroke?.tool==='colorConvert'||deferredDirectionBlur(stroke)){
+  // Directional blur and color conversion only show a lightweight guide until
+  // pointer-up. The original canvas and the network receive one committed stroke.
   releasePenPreview();releaseEffectPreview();const pts=stroke.points;
   if(pts.length){x.save();x.globalCompositeOperation='source-over';
    x.lineCap='round';x.lineJoin='round';x.strokeStyle='#29bac5';x.fillStyle='#29bac5';
@@ -6492,8 +6495,9 @@ function scheduleEffectPreview(){
   renderOverlay();
  });
 }
+function deferredDirectionBlur(a){return a?.tool==='blur'&&['direction','strand'].includes(a.blurSettings?.flow)}
 function paintEffectPreview(ctx){
-  const a=stroke;if(!a||!['warp','blur','mosaic','colorConvert'].includes(a.tool))return;
+  const a=stroke;if(deferredDirectionBlur(a)||!a||!['warp','blur','mosaic','colorConvert'].includes(a.tool))return;
   const layers=visibleLayers();
   if(!effectCache||effectCache.stroke!==a||effectCache.revision!==engine.revision||effectCache.localVersion!==localViewVersion){
     if(effectCache)effectCache.canvas.width=effectCache.canvas.height=0;effectCache={stroke:a,revision:engine.revision,localVersion:localViewVersion,canvas:E.clone(layers[a.layer]),count:0};
@@ -30379,7 +30383,7 @@ window.ArtRoundAlbumImage=async(mode,state)=>{
   document.getElementById('blurStrandModal').oninput=e=>{blurState.strand=Number(e.target.value);saveBlur()};
   document.getElementById('blurJitterModal').oninput=e=>{blurState.jitter=Number(e.target.value);saveBlur()};
  }
- window.ArtBlurBrush={open:openBlur,exportStrokeSettings:()=>({...blurState})};
+ window.ArtBlurBrush={open:openBlur,exportStrokeSettings:()=>({...blurState,powerVersion:2})};
  document.addEventListener('click',e=>{const button=e.target.closest?.('button[data-tool="blur"]');if(button&&prefs.tool==='blur'&&!window.ArtPetMode?.active?.()){e.preventDefault();e.stopImmediatePropagation();openBlur()}},true);
  const pen=document.getElementById('penTypeLabel'),feel=document.getElementById('drawingFeelSettings');if(pen&&feel){const body=feel.querySelector('.art-category-body');if(body)body.prepend(pen);else feel.querySelector('summary').after(pen)}
 })();
