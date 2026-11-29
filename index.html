@@ -28919,16 +28919,25 @@ function profile(){
  c.querySelectorAll('[data-author]').forEach(b=>b.onclick=()=>openMuseumAuthor(b.dataset.author));
 }
 async function renderMuseumProfileBookmarks(uid,container){
- // Social profile integration uses the same local IndexedDB until online synchronization is implemented.
  if(!container?.isConnected)return;
- const m=me();const currentSocial=window.ArtSocial?.authUid?.();const data=await Promise.all(['posts','bookmarks'].map(all));
- if(!container.isConnected)return;
- const [allPosts,allBookmarks]=data;
- const rows=allBookmarks.filter(b=>b.socialUid===uid||(uid===currentSocial&&b.userId===m.id)).map(b=>({b,p:allPosts.find(p=>p.id===b.postId)})).filter(x=>x.p&&(x.p.visibility==='public'||x.p.authorId===m.id)).sort((x,y)=>(y.b.created||0)-(x.b.created||0));
  const box=document.createElement('section');box.className='mu-social-bookmarks';
- box.innerHTML=`<h3>ブックマークした作品 <small>${rows.length}件</small></h3><div class="mu-social-bookmark-grid">${rows.length?rows.map(({b,p})=>`<button type="button" class="mu-social-bookmark" data-mu-bookmark-post="${esc(p.id)}"><img src="${p.image}" alt="作品画像"><span>${esc([p.title,p.caption].filter(Boolean).join(' ').slice(0,36)||p.name)}</span><small>${new Date(b.created).toLocaleDateString('ja-JP')}</small></button>`).join(''):'<p class="mu-muted">この端末で表示できるブックマークはありません。</p>'}</div><p class="mu-muted">オンライン同期前のため、この端末に保存された作品のみ表示します。</p>`;
+ box.innerHTML='<h3>ブックマークした公開作品</h3><div class="mu-social-bookmark-grid"></div><p class="mu-muted" role="status"></p><button type="button" class="mu-btn">続きを読み込む</button>';
  container.append(box);
- box.querySelectorAll('[data-mu-bookmark-post]').forEach(btn=>btn.onclick=async()=>{const postId=btn.dataset.muBookmarkPost;await show('new');focusedPost=postId;render();$('#muContent .mu-browser')?.classList.add('mu-mobile-focused')});
+ const grid=box.querySelector('.mu-social-bookmark-grid'),message=box.querySelector('[role=status]'),more=box.querySelector('button');
+ const pager=window.ArtMuseumCloud?.profileBookmarkPages?.(uid);let busy=false,count=0;
+ async function load(){
+  if(busy||!box.isConnected)return;busy=true;more.disabled=true;message.textContent='ブックマークを確認中…';
+  try{
+   if(!pager)throw Error('offline');
+   const rows=await pager.next();if(!box.isConnected)return;
+   for(const p of rows){count++;const btn=document.createElement('button');btn.type='button';btn.className='mu-social-bookmark';const img=document.createElement('img');img.src=p.image;img.alt='作品画像';img.loading='lazy';const label=document.createElement('span');label.textContent=p.caption||p.name;btn.append(img,label);grid.append(btn);
+    btn.onclick=async()=>{try{await window.ArtMuseumCloud.fetchPost(p.id);await show('new');focusedPost=p.id;render();$('#muContent .mu-browser')?.classList.add('mu-mobile-focused')}catch{message.textContent='作品を開けませんでした。もう一度お試しください。'}};
+   }
+   more.hidden=!pager.more;message.textContent=pager.more?(count?count+'件表示中。古い公開作品も確認できます。':'この範囲にはありません。続きを読み込むと古い公開作品を確認します。'):(count?count+'件':'ブックマークした公開作品はありません。');
+  }catch{message.textContent='ブックマークを読み込めませんでした。接続・Firebaseの閲覧権限を確認して再試行してください。';more.textContent='再試行';}
+  finally{busy=false;more.disabled=false;}
+ }
+ more.onclick=load;await load();
 }
 
 function install(){const hero=$('#home .home-hero'),galleryCard=$('#openHeroGallery');if(hero&&galleryCard&&!$('#museumHomeLaunch')){const stack=document.createElement('div');stack.className='mu-home-feature-stack';galleryCard.parentNode.insertBefore(stack,galleryCard);stack.append(galleryCard);const b=document.createElement('button');b.id='museumHomeLaunch';b.type='button';b.className='mu-home-launch';b.innerHTML='<span class="mu-preview-header"><span class="mu-preview-heading">'+svg('museum')+'<b>美術館</b></span><span class="mu-preview-go">新着を見る ›</span></span><span class="mu-slide-frame" aria-label="新着作品プレビュー"><span class="mu-slide-art"></span></span><span class="mu-slide-bottom"><span class="mu-preview-footer">みんなの新着作品</span><span class="mu-slide-controls"><span class="mu-slide-prev" role="button" tabindex="0" aria-label="前の新着作品">‹</span><span class="mu-slide-count">0/0</span><span class="mu-slide-next" role="button" tabindex="0" aria-label="次の新着作品">›</span></span></span>';b.onclick=()=>show('new');stack.prepend(b)}const more=$('#headerMore');if(more&&!$('#museumStudioButton')){const b=document.createElement('button');b.type='button';b.id='museumStudioButton';b.className='quiet';b.innerHTML=svg('museum')+' 美術館';b.onclick=(event)=>{event.preventDefault();event.stopPropagation();const menu=document.querySelector('#studio .header-menu');menu?.classList.remove('is-open');const toggle=document.querySelector('#headerMenuToggle');toggle?.setAttribute('aria-expanded','false');void show('new')};more.append(b)}}
@@ -29220,7 +29229,25 @@ install();updateHomeMuseumPreview();refreshMuseumNotices();
    await base.child('notifications/'+recipient).push().set({kind:noticeKind,postId,fromUid:sender,at:Date.now(),read:false});
   }catch(e){console.warn('[Museum] notification delivery failed',e);status('操作は保存しましたが、通知を送れませんでした。Firebaseの通知書き込み権限を確認してください。');if(typeof toast==='function')toast('操作は保存しましたが、相手への通知送信に失敗しました。')}
  }
- const api={async fetchPost(id){if(!db||!id||/[.#$\[\]\/]/.test(id))return;const uid=account,snap=await ref('publicPosts/'+id).once('value'),v=snap.val();if(account===uid&&v?.visibility==='public'&&v.image){linkedPosts.set(id,pubPost(id,v));watchReactions()}},reactionPage:(id,kind)=>reactions.get(id)?.pages[kind],visibleCount:(id,kind)=>{const v=reactions.get(id)?.counts[kind];if(kind==='comments'&&id===commentId&&commentPage&&typeof v==='string'&&v.endsWith('件以上')&&state.comments.length>parseInt(v,10))return state.comments.length+(commentPage.more?'件以上':'');return v},commentCount:id=>id===commentId&&commentPage?state.comments.length+(commentPage.more?'件以上':''):null,selectComments,watchReactions,leave(){selectComments('');for(const off of reactions.values())off();reactions.clear()},
+ function profileBookmarkPages(uid){
+  const database=db,owner=account;let cursor=null,more=true,busy=false;
+  return {get more(){return more},async next(){
+   if(busy||!more)return [];if(!database||!owner||account!==owner||!uid||/[.#$\[\]\/]/.test(uid))throw Error('offline');busy=true;
+   try{
+    let query=database.ref(BASE+'/publicPosts').orderByChild('createdAt');if(cursor)query=query.endAt(cursor.at,cursor.id);
+    const snap=await query.limitToLast(cursor?9:8).once('value'),items=[];
+    snap.forEach(c=>{if(c.key!==cursor?.id)items.push([c.key,c.val()])});
+    const rows=await Promise.all(items.map(async([id,p])=>{
+     if(p?.visibility!=='public'||!p.image)return null;
+     const mark=await database.ref(BASE+'/publicBookmarks/'+id+'/'+uid).once('value');return mark.exists()?pubPost(id,p):null;
+    }));
+    if(account!==owner)throw Error('account changed');
+    if(items.length)cursor={id:items[0][0],at:items[0][1].createdAt};more=items.length>=8;
+    return rows.filter(Boolean).reverse();
+   }finally{busy=false}
+  }};
+ }
+ const api={profileBookmarkPages,async fetchPost(id){if(!db||!id||/[.#$\[\]\/]/.test(id))return;const uid=account,snap=await ref('publicPosts/'+id).once('value'),v=snap.val();if(account===uid&&v?.visibility==='public'&&v.image){linkedPosts.set(id,pubPost(id,v));watchReactions()}},reactionPage:(id,kind)=>reactions.get(id)?.pages[kind],visibleCount:(id,kind)=>{const v=reactions.get(id)?.counts[kind];if(kind==='comments'&&id===commentId&&commentPage&&typeof v==='string'&&v.endsWith('件以上')&&state.comments.length>parseInt(v,10))return state.comments.length+(commentPage.more?'件以上':'');return v},commentCount:id=>id===commentId&&commentPage?state.comments.length+(commentPage.more?'件以上':''):null,selectComments,watchReactions,leave(){selectComments('');for(const off of reactions.values())off();reactions.clear()},
    morePosts:()=>feedPage?.more,postsError:()=>feedPage?.error,postsBusy:()=>feedPage?.busy,postsReady:()=>feedPage?.ready,olderPosts:()=>feedPage?.older(),moreComments:id=>id===commentId&&commentPage?.more,olderComments:()=>commentPage?.older(),uid:()=>account,state:()=>({...state,posts:[...linkedPosts.values()].filter(x=>!state.posts.some(p=>p.id===x.id)).concat(state.posts)}),friends:()=>friendSet,
    async createPost(p){if(!account||!db)throw Error('offline');const image=await compress(p.image);
      const id=ref('publicPosts').push().key;
