@@ -12165,7 +12165,10 @@ window.ArtsRules=(()=>{
  // template matcher; ordinary slashes lack the curled note head.
  // Carbuncle's inward-curved four-point jewel is forgiving of wobbly sides,
  // slight distortion, changed starting corner and reversed drawing direction.
- if(strokes.length===1&&equipped.includes('carbuncle')&&forgivingCarbuncle(strokes[0])){
+ if(strokes.length===1&&equipped.includes('carbuncle')&&forgivingCarbuncle(strokes[0])&&(()=>{
+  const trace=normalizedTrace(rawIdolPath),own=guideError(trace,'carbuncle');
+  return !equipped.some(k=>k!=='carbuncle'&&priorityGuides.has(k)&&guideError(trace,k)+.025<own);
+ })()){
   return{type:'carbuncle',x:cx,y:cy,w,h,length:len,radius:clamp(diag*.5,45,170),extent:clamp(Math.max(...points.map(p=>Math.hypot(p.x,p.y))),40,550),angle:Math.atan2(cy,cx),tip:points[0],strokes};
  }
  // Attacker-only comparison: retain the raw samples and compare every class guide.
@@ -12179,11 +12182,14 @@ window.ArtsRules=(()=>{
    return {key,error};
   }).sort((a,b)=>a.error-b.error);
   const first=candidates[0], second=candidates[1];
-  if(first&&first.error<.32&&first.error+.025<basic&&first.error+.014<(second?.error??Infinity)){
+  // Hybrid jobs inherit Attacker skills; they also need their other skills.
+  // An Attacker-only veto cannot reject a closer equipped non-Attacker guide.
+  const otherError=Math.min(Infinity,...equipped.filter(k=>moves[k]?.class&&moves[k].class!=='attacker').map(k=>Math.min(guideError(trace,k),guideError(simple,k))));
+  if(first&&first.error+.025<otherError&&first.error<.32&&first.error+.025<basic&&first.error+.014<(second?.error??Infinity)){
    if(!equipped.includes(first.key))return null;
    return {type:first.key,x:cx,y:cy,w,h,length:len,radius:clamp(diag*.5,45,170),extent:clamp(Math.max(...points.map(p=>Math.hypot(p.x,p.y))),40,550),angle:Math.hypot(cx,cy)>1?Math.atan2(cy,cx):first.key==='thrust'?triangleAngle(points):-Math.PI/2,tip:points[0],strokes};
   }
-  if(first&&first.error<.30&&first.error+.035<basic)return null;
+  if(first&&first.error+.025<otherError&&first.error<.30&&first.error+.035<basic)return null;
  }
  // Distinctive geometric signatures take priority over ordered templates.
  // Avoid the common Slash fallback swallowing an X or a barred circle.
@@ -28930,6 +28936,7 @@ function install(){const hero=$('#home .home-hero'),galleryCard=$('#openHeroGall
 let museumSlideIndex=0;
 const museumEmptyIllustration='<svg viewBox="0 0 320 155" aria-hidden="true" preserveAspectRatio="xMidYMid slice"><rect width="320" height="155" fill="#f3e9e3"/><rect y="89" width="320" height="66" fill="#dbe9e4"/><circle cx="234" cy="49" r="27" fill="#f5c9ad"/><path d="M0 108Q70 57 128 103T320 89V155H0Z" fill="#91bcb4"/><path d="M0 127Q82 104 167 123T320 112V155H0Z" fill="#6ea49e"/></svg>';
 function updateHomeMuseumPreview(){
+ updateMuseumNoticeDots();
  const b=$('#museumHomeLaunch');if(!b)return;
  const art=b.querySelector('.mu-slide-art');if(!art)return;
  const latest=loaded.filter(p=>p.visibility==='public'&&typeof p.image==='string'&&/^data:image\/(?:png|jpeg|webp|gif);base64,/i.test(p.image)).sort((a,z)=>(z.created||0)-(a.created||0)).slice(0,20);
@@ -29033,9 +29040,9 @@ install();updateHomeMuseumPreview();refreshMuseumNotices();
    try{await new Promise((resolve,reject)=>{
      const tx=storeDb.transaction('notifications','readwrite'),os=tx.objectStore('notifications');
      for(const [id,n] of Object.entries(items)){
-       if(!n||!['like','bookmark','comment','reply','friendPost'].includes(n.kind))continue;
+       if(!n||!['like','bookmark','comment','reply','friendPost','friend'].includes(n.kind))continue;
        const entry={id:'cloud:'+owner+':'+id,cloudId:id,recipientId:uid,kind:n.kind==='friendPost'?'friend':n.kind,
-         postId:String(n.postId||''),created:Number(n.at)||Date.now(),read:n.read===true,summary:''};
+         postId:String(n.postId||''),created:Number(n.at||n.createdAt)||Date.now(),read:n.read===true,summary:String(n.summary||'').slice(0,150)};
        os.put(entry);
      }
      tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
@@ -29202,6 +29209,17 @@ install();updateHomeMuseumPreview();refreshMuseumNotices();
    const fr=app.database().ref('artopia_social_v1/requests/'+uid);refs.push(fr);
    fr.on('value',snap=>{const value=snap.val()||{};friendSet=new Set(Object.entries(value).filter(([,v])=>v?.status==='accepted').map(([k])=>k));reload()},()=>{});
  }
+ async function sendReactionNotice(kind,postId,parentId=''){
+  const sender=account,database=db;if(!sender||!database)return;
+  const base=database.ref('artopia_museum_v1');
+  try{
+   const post=(await base.child('publicPosts/'+postId).once('value')).val();
+   let recipient=post?.authorUid,noticeKind=kind;
+   if(parentId){const parent=(await base.child('publicComments/'+postId+'/'+parentId).once('value')).val();if(parent?.uid){recipient=parent.uid;noticeKind='reply'}}
+   if(!recipient||recipient===sender)return;
+   await base.child('notifications/'+recipient).push().set({kind:noticeKind,postId,fromUid:sender,at:Date.now(),read:false});
+  }catch(e){console.warn('[Museum] notification delivery failed',e);status('操作は保存しましたが、通知を送れませんでした。Firebaseの通知書き込み権限を確認してください。');if(typeof toast==='function')toast('操作は保存しましたが、相手への通知送信に失敗しました。')}
+ }
  const api={async fetchPost(id){if(!db||!id||/[.#$\[\]\/]/.test(id))return;const uid=account,snap=await ref('publicPosts/'+id).once('value'),v=snap.val();if(account===uid&&v?.visibility==='public'&&v.image){linkedPosts.set(id,pubPost(id,v));watchReactions()}},reactionPage:(id,kind)=>reactions.get(id)?.pages[kind],visibleCount:(id,kind)=>{const v=reactions.get(id)?.counts[kind];if(kind==='comments'&&id===commentId&&commentPage&&typeof v==='string'&&v.endsWith('件以上')&&state.comments.length>parseInt(v,10))return state.comments.length+(commentPage.more?'件以上':'');return v},commentCount:id=>id===commentId&&commentPage?state.comments.length+(commentPage.more?'件以上':''):null,selectComments,watchReactions,leave(){selectComments('');for(const off of reactions.values())off();reactions.clear()},
    morePosts:()=>feedPage?.more,postsError:()=>feedPage?.error,postsBusy:()=>feedPage?.busy,postsReady:()=>feedPage?.ready,olderPosts:()=>feedPage?.older(),moreComments:id=>id===commentId&&commentPage?.more,olderComments:()=>commentPage?.older(),uid:()=>account,state:()=>({...state,posts:[...linkedPosts.values()].filter(x=>!state.posts.some(p=>p.id===x.id)).concat(state.posts)}),friends:()=>friendSet,
    async createPost(p){if(!account||!db)throw Error('offline');const image=await compress(p.image);
@@ -29217,8 +29235,8 @@ install();updateHomeMuseumPreview();refreshMuseumNotices();
    async toggle(type,id){if(!db||!account)throw Error('offline');const kind=type==='like'?'publicLikes':'publicBookmarks';const r=ref(kind+'/'+id+'/'+account);const old=(await r.once('value')).val();
      if(old)await r.remove();else if(type==='like')await r.set(true);else {
        const p=getProfile();await r.set({at:Date.now(),name:clean(p.name,20)})
-     }},
-   async sendComment(id,text,parentId){if(!account||!db)throw Error('offline');const p=getProfile();await ref('publicComments/'+id).push().set({uid:account,name:clean(p.name,20),text:clean(text,500),parentId:clean(parentId,128),createdAt:Date.now(),updatedAt:Date.now()})},
+     }if(!old)await sendReactionNotice(type==='like'?'like':'bookmark',id)},
+   async sendComment(id,text,parentId){if(!account||!db)throw Error('offline');const p=getProfile();await ref('publicComments/'+id).push().set({uid:account,name:clean(p.name,20),text:clean(text,500),parentId:clean(parentId,128),createdAt:Date.now(),updatedAt:Date.now()});await sendReactionNotice('comment',id,clean(parentId,128))},
    async editComment(postId,id,text){if(!account||!db)throw Error('offline');const r=ref('publicComments/'+postId+'/'+id);const old=(await r.once('value')).val();if(old?.uid!==account)throw Error('not author');const patch={text:clean(text,500),updatedAt:Date.now()};await r.update(patch);if(postId===commentId)commentPage?.replaceKnown(id,{...old,...patch})}
  };
  function getProfile(){try{return JSON.parse(localStorage.getItem('artopia-profile')||'{}')}catch{return {}}}
