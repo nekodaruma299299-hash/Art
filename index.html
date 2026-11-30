@@ -6576,11 +6576,14 @@ function paintEffectPreview(ctx){
         reset.drawImage(cache.baseCanvas,0,0);
        }
        const points=a.points.slice(0,end).map(p=>[p[0]*sx,p[1]*sy,...p.slice(2)]);
-       E.fastDirectionBlur(cache.canvas,{...a,size:a.size*scale,points},null,scale);
+       // Use the smoother direction-blur renderer for self preview, but keep it low-resolution and throttled.
+       // This avoids the stripe/afterimage look while preserving the richer final stroke on commit.
+       E.apply(cache.canvas,{...a,size:a.size*scale,points,blurSettings:{...a.blurSettings,powerVersion:2}});
        cache.count=end;cache.lastDirectionAt=now;
        if(cache.quality==='auto'){
         const elapsed=performance.now()-t;
-        if(elapsed>24){autoBlurInterval=1000/30;autoBlurScale=.25;}
+        if(elapsed>26){autoBlurInterval=1000/30;autoBlurScale=.25;}
+        else if(elapsed>15){autoBlurInterval=1000/45;autoBlurScale=.5;}
         else if(elapsed<9&&scale===.5){autoBlurInterval=1000/60;autoBlurScale=.5;}
        }
       }
