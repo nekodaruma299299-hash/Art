@@ -6552,7 +6552,8 @@ function paintEffectPreview(ctx){
     const scale=fast?({lite:.25,normal:.5,high:1,auto:autoBlurScale}[quality]||.5):1;
     const canvas=scale===1?E.clone(layers[a.layer]):E.make(Math.max(1,Math.ceil(engine.w*scale)),Math.max(1,Math.ceil(engine.h*scale)));
     if(scale!==1)canvas.getContext('2d',{willReadFrequently:true}).drawImage(layers[a.layer],0,0,canvas.width,canvas.height);
-    effectCache={stroke:a,revision:engine.revision,localVersion:localViewVersion,canvas,count:0,scale,quality,lastDirectionAt:-Infinity};
+    const baseCanvas=fast?E.clone(canvas):null;
+    effectCache={stroke:a,revision:engine.revision,localVersion:localViewVersion,canvas,baseCanvas,count:0,scale,quality,lastDirectionAt:-Infinity};
   }
   const cache=effectCache;
   if(cache.count<a.points.length){
@@ -6563,15 +6564,25 @@ function paintEffectPreview(ctx){
       const now=performance.now(),interval=cache.quality==='auto'?autoBlurInterval:1000/60;
       if(now-cache.lastDirectionAt>=interval-1){
        const t=performance.now(),scale=cache.scale,sx=cache.canvas.width/engine.w,sy=cache.canvas.height/engine.h;
-       // Bound preview work per frame by path length, preserving all input points for final rendering.
-       let end=Math.min(a.points.length,Math.max(start+2,cache.count+1)),distance=0;
-       const budget=Math.max(24,a.size*1.5)/(scale*scale);
-       for(let i=start+1;i<end;i++)distance+=Math.hypot(a.points[i][0]-a.points[i-1][0],a.points[i][1]-a.points[i-1][1]);
-       while(end<a.points.length&&distance<budget&&end-start<128){distance+=Math.hypot(a.points[end][0]-a.points[end-1][0],a.points[end][1]-a.points[end-1][1]);end++;}
-       const points=a.points.slice(start,end).map(p=>[p[0]*sx,p[1]*sy,...p.slice(2)]);
-       cache.directionState=E.fastDirectionBlur(cache.canvas,{...a,size:a.size*scale,points},cache.directionState,scale);
+       // Rebuild the lightweight preview from the original layer each frame.
+       // This avoids residual afterimages while keeping the final committed stroke unchanged.
+       let end=Math.min(a.points.length,Math.max(2,cache.count+1)),distance=0;
+       const budget=Math.max(40,a.size*2.2)/(scale*scale);
+       for(let i=1;i<end;i++)distance+=Math.hypot(a.points[i][0]-a.points[i-1][0],a.points[i][1]-a.points[i-1][1]);
+       while(end<a.points.length&&distance<budget&&end<256){distance+=Math.hypot(a.points[end][0]-a.points[end-1][0],a.points[end][1]-a.points[end-1][1]);end++;}
+       if(cache.baseCanvas){
+        const reset=cache.canvas.getContext('2d',{willReadFrequently:true});
+        reset.clearRect(0,0,cache.canvas.width,cache.canvas.height);
+        reset.drawImage(cache.baseCanvas,0,0);
+       }
+       const points=a.points.slice(0,end).map(p=>[p[0]*sx,p[1]*sy,...p.slice(2)]);
+       E.fastDirectionBlur(cache.canvas,{...a,size:a.size*scale,points},null,scale);
        cache.count=end;cache.lastDirectionAt=now;
-       if(cache.quality==='auto'){const elapsed=performance.now()-t;if(elapsed>22){autoBlurInterval=1000/30;autoBlurScale=.25;}else if(elapsed<7&&scale===.5){autoBlurInterval=1000/60;} }
+       if(cache.quality==='auto'){
+        const elapsed=performance.now()-t;
+        if(elapsed>24){autoBlurInterval=1000/30;autoBlurScale=.25;}
+        else if(elapsed<9&&scale===.5){autoBlurInterval=1000/60;autoBlurScale=.5;}
+       }
       }
       if(cache.count<a.points.length)scheduleEffectPreview();
     }else
