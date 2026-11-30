@@ -4653,7 +4653,7 @@ function blurSampleNearest(src,w,h,sx,sy){const x=Math.max(0,Math.min(w-1,Math.r
 function blurSampleBilinear(src,w,h,sx,sy){sx=Math.max(0,Math.min(w-1,sx));sy=Math.max(0,Math.min(h-1,sy));const xx=Math.floor(sx),yy=Math.floor(sy),fx=sx-xx,fy=sy-yy;const at=(u,v,k)=>src[(Math.min(h-1,v)*w+Math.min(w-1,u))*4+k];const out=[0,0,0,0];for(let k=0;k<4;k++)out[k]=at(xx,yy,k)*(1-fx)*(1-fy)+at(xx+1,yy,k)*fx*(1-fy)+at(xx,yy+1,k)*(1-fx)*fy+at(xx+1,yy+1,k)*fx*fy;return out}
 function blendChannel(src,layer,mode){if(mode==='add')return Math.min(255,src+layer);if(mode==='multiply')return src*layer/255;if(mode==='screen')return 255-(255-src)*(255-layer)/255;if(mode==='overlay')return src<128?2*src*layer/255:255-2*(255-src)*(255-layer)/255;if(mode==='softlight'){src/=255;layer/=255;const out=(1-2*layer)*src*src+2*layer*src;return Math.max(0,Math.min(255,out*255))}return layer}
 function usesDirectionBlur(a){
- return a?.tool==='blur'&&[3,4].includes(a.blurSettings?.powerVersion)&&['direction','strand'].includes(a.blurSettings.flow);
+ return a?.tool==='blur'&&[3,4,5].includes(a.blurSettings?.powerVersion)&&['direction','strand'].includes(a.blurSettings.flow);
 }
 function fastDirectionBlur(c,a,state,incremental=false){
  const ctx=c.getContext('2d',{willReadFrequently:true}),W=c.width,H=c.height,r=Math.max(2,a.size/2),power=Math.max(0,Math.min(1,a.strength/100)),cfg=blurToolSettings(a);
@@ -4681,7 +4681,7 @@ function fastDirectionBlur(c,a,state,incremental=false){
  const {source:src,left,top,width}=state;
  const strand=cfg.flow==='strand',fluffy=cfg.texture==='fluffy',jitter=cfg.jitter/100,st=cfg.strand/100,blend=cfg.blend;
  const laneWidth=1.2+3*(1-st),falloffPower=2-1.5*power,falloffScale=power*(1+1.4*power);
- const smooth=a.blurSettings.powerVersion===4;
+ const smooth=a.blurSettings.powerVersion>=4;
  // Sample at intervals of at most one pixel along the longest direction.
  // A tapered kernel brings the two ends of the blur gradually to zero.
  const halfTaps=smooth?Math.ceil(reach+st*3+jitter):3;
@@ -4753,11 +4753,20 @@ function fastDirectionBlur(c,a,state,incremental=false){
     const mix=Math.max(0,Math.min(1,amount*srcMix*edgeSoft));
     const baseR=dst[i],baseG=dst[i+1],baseB=dst[i+2],baseA=dst[i+3];
     const layerR=blendChannel(src[j],ar/aa,blend),layerG=blendChannel(src[j+1],ag/aa,blend),layerB=blendChannel(src[j+2],ab/aa,blend);
+    if(a.blurSettings.powerVersion>=5){
+     // Blend premultiplied color AND alpha: the opaque core must soften too.
+     const t=Math.max(0,Math.min(1,amount*edgeSoft)),oldWeight=baseA*(1-t),newWeight=alpha*t,outAlpha=oldWeight+newWeight;
+     dst[i]=outAlpha?(baseR*oldWeight+layerR*newWeight)/outAlpha:0;
+     dst[i+1]=outAlpha?(baseG*oldWeight+layerG*newWeight)/outAlpha:0;
+     dst[i+2]=outAlpha?(baseB*oldWeight+layerB*newWeight)/outAlpha:0;
+     dst[i+3]=outAlpha;
+    }else{
     dst[i]=baseR*(1-mix)+layerR*mix;
     dst[i+1]=baseG*(1-mix)+layerG*mix;
     dst[i+2]=baseB*(1-mix)+layerB*mix;
     const alphaMix=Math.max(0,Math.min(1,amount*.9));
     dst[i+3]=baseA*(1-alphaMix)+Math.max(baseA,Math.max(src[j+3],alpha))*alphaMix;
+    }
    }
   }
   if(im)ctx.putImageData(im,x0,y0);
@@ -4841,6 +4850,11 @@ function effect(c,a){
     for(let k=0;k<4;k++)blurred[k]=k===3?avg[3]:(avg[3]?avg[k]*255/avg[3]:0);
    }
    const amount=Math.max(0,Math.min(1,enhanced&&directional?strength*Math.pow(1-dist/r,2-1.5*strength)*(1+1.4*strength):fall*strength));
+   if(a.blurSettings.powerVersion>=5){
+    const oldWeight=src[i+3]*(1-amount),newWeight=(blurred[3]??src[i+3])*amount,outAlpha=oldWeight+newWeight;
+    for(let k=0;k<3;k++){const mixed=blendChannel(src[i+k],Math.max(0,Math.min(255,blurred[k])),blurCfg.blend);dst[i+k]=outAlpha?(src[i+k]*oldWeight+mixed*newWeight)/outAlpha:0;}
+    dst[i+3]=outAlpha;continue;
+   }
    const alphaBlend=(blurred[3]??src[i+3])/255;
    for(let k=0;k<3;k++){
     const mixed=blendChannel(src[i+k],Math.max(0,Math.min(255,blurred[k])),blurCfg.blend);
@@ -30604,7 +30618,7 @@ window.ArtRoundAlbumImage=async(mode,state)=>{
   document.getElementById('blurStrandModal').oninput=e=>{blurState.strand=Number(e.target.value);saveBlur()};
   document.getElementById('blurJitterModal').oninput=e=>{blurState.jitter=Number(e.target.value);saveBlur()};
  }
- window.ArtBlurBrush={open:openBlur,exportStrokeSettings:()=>({...blurState,powerVersion:4})};
+ window.ArtBlurBrush={open:openBlur,exportStrokeSettings:()=>({...blurState,powerVersion:5})};
  document.addEventListener('click',e=>{const button=e.target.closest?.('button[data-tool="blur"]');if(button&&prefs.tool==='blur'&&!window.ArtPetMode?.active?.()){e.preventDefault();e.stopImmediatePropagation();openBlur()}},true);
  const pen=document.getElementById('penTypeLabel'),feel=document.getElementById('drawingFeelSettings');if(pen&&feel){const body=feel.querySelector('.art-category-body');if(body)body.prepend(pen);else feel.querySelector('summary').after(pen)}
 })();
