@@ -4652,28 +4652,26 @@ function blurNoise(x,y,seed=0){const s=Math.sin((x+seed*17.13)*12.9898+(y-seed*9
 function blurSampleNearest(src,w,h,sx,sy){const x=Math.max(0,Math.min(w-1,Math.round(sx))),y=Math.max(0,Math.min(h-1,Math.round(sy))),i=(y*w+x)*4;return[src[i],src[i+1],src[i+2],src[i+3]]}
 function blurSampleBilinear(src,w,h,sx,sy){sx=Math.max(0,Math.min(w-1,sx));sy=Math.max(0,Math.min(h-1,sy));const xx=Math.floor(sx),yy=Math.floor(sy),fx=sx-xx,fy=sy-yy;const at=(u,v,k)=>src[(Math.min(h-1,v)*w+Math.min(w-1,u))*4+k];const out=[0,0,0,0];for(let k=0;k<4;k++)out[k]=at(xx,yy,k)*(1-fx)*(1-fy)+at(xx+1,yy,k)*fx*(1-fy)+at(xx,yy+1,k)*(1-fx)*fy+at(xx+1,yy+1,k)*fx*fy;return out}
 function blendChannel(src,layer,mode){if(mode==='add')return Math.min(255,src+layer);if(mode==='multiply')return src*layer/255;if(mode==='screen')return 255-(255-src)*(255-layer)/255;if(mode==='overlay')return src<128?2*src*layer/255:255-2*(255-src)*(255-layer)/255;if(mode==='softlight'){src/=255;layer/=255;const out=(1-2*layer)*src*src+2*layer*src;return Math.max(0,Math.min(255,out*255))}return layer}
-function fastDirectionBlur(c,a,state,previewScale=0){
+function fastDirectionBlur(c,a,state){
  const ctx=c.getContext('2d',{willReadFrequently:true}),W=c.width,H=c.height,r=Math.max(2,a.size/2),power=Math.max(0,Math.min(1,a.strength/100)),cfg=blurToolSettings(a);
- if(!state){const image=ctx.getImageData(0,0,W,H);state={source:previewScale?new Uint8ClampedArray(image.data):image.data,carry:0,started:false,work:previewScale?image:null};}
- const scale=previewScale||1,src=state.source,spacing=Math.max(2*scale,r*.35),reach=Math.max(2*scale,cfg.length/100*Math.max(6*scale,r*(1.1+1.9*power))),rr=r*r;
- let dirtyL=W,dirtyT=H,dirtyR=0,dirtyB=0;
+ if(!state)state={source:ctx.getImageData(0,0,W,H).data,carry:0,started:false};
+ const src=state.source,spacing=Math.max(2,r*.35),reach=Math.max(2,cfg.length/100*Math.max(6,r*(1.1+1.9*power))),rr=r*r;
  function dab(px,py,ux,uy){
   const x0=Math.max(0,Math.floor(px-r)),y0=Math.max(0,Math.floor(py-r)),x1=Math.min(W,Math.ceil(px+r)),y1=Math.min(H,Math.ceil(py+r)),w=x1-x0,h=y1-y0;if(w<=0||h<=0)return;
-  const im=state.work||ctx.getImageData(x0,y0,w,h),dst=im.data;
-  dirtyL=Math.min(dirtyL,x0);dirtyT=Math.min(dirtyT,y0);dirtyR=Math.max(dirtyR,x1);dirtyB=Math.max(dirtyB,y1);
+  const im=ctx.getImageData(x0,y0,w,h),dst=im.data;
   const strand=cfg.flow==='strand',jitter=cfg.jitter/100,st=cfg.strand/100,blend=cfg.blend;
   for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
    const dx=x-px,dy=y-py,d2=dx*dx+dy*dy;if(d2>=rr)continue;
    let amount=Math.min(1,power*(1+1.4*power)*Math.pow(1-Math.sqrt(d2)/r,2-1.5*power));
-   const lane=(x*(-uy)+y*ux)/scale,wave=strand?Math.sin(lane/(1.2+3*(1-st))):0;
-   if(strand)amount*=1-st*.5*(1+wave);if(cfg.texture==='fluffy')amount*=.8+.2*Math.sin((x*.17+y*.13)/scale);
-   const length=reach*(strand?(.8+.2*wave):1),ox=-uy*(wave*st*3+jitter*Math.sin(lane*.13))*scale,oy=ux*(wave*st*3+jitter*Math.sin(lane*.13))*scale;
+   const lane=(x*(-uy)+y*ux),wave=strand?Math.sin(lane/(1.2+3*(1-st))):0;
+   if(strand)amount*=1-st*.5*(1+wave);if(cfg.texture==='fluffy')amount*=.8+.2*Math.sin(x*.17+y*.13);
+   const length=reach*(strand?(.8+.2*wave):1),ox=-uy*(wave*st*3+jitter*Math.sin(lane*.13)),oy=ux*(wave*st*3+jitter*Math.sin(lane*.13));
    let ar=0,ag=0,ab=0,aa=0;
    for(let k=-3;k<=3;k++){
     const t=k/3,sx=Math.max(0,Math.min(W-1,Math.round(x+ux*t*length+ox*t))),sy=Math.max(0,Math.min(H-1,Math.round(y+uy*t*length+oy*t))),j=(sy*W+sx)*4,al=src[j+3];
     ar+=src[j]*al;ag+=src[j+1]*al;ab+=src[j+2]*al;aa+=al;
    }
-   const j=(y*W+x)*4,i=state.work?j:((y-y0)*w+x-x0)*4,alpha=aa/7;
+   const i=((y-y0)*w+x-x0)*4,j=(y*W+x)*4,alpha=aa/7;
    if(aa){
     const srcMix=Math.max(.28,alpha/255);
     const edgeSoft=.75+.25*Math.pow(Math.max(0,1-Math.sqrt(d2)/r),.7);
@@ -4687,39 +4685,29 @@ function fastDirectionBlur(c,a,state,previewScale=0){
     dst[i+3]=baseA*(1-alphaMix)+Math.max(baseA,Math.max(src[j+3],alpha))*alphaMix;
    }
   }
-  if(!state.work)ctx.putImageData(im,x0,y0);
+  ctx.putImageData(im,x0,y0);
  }
  for(let n=1;n<a.points.length;n++){
   const p=a.points[n-1],q=a.points[n],dx=q[0]-p[0],dy=q[1]-p[1],len=Math.hypot(dx,dy);if(!len)continue;
   const ux=dx/len,uy=dy/len;if(!state.started){dab(p[0],p[1],ux,uy);state.started=true;}
   let d=spacing-state.carry;for(;d<=len;d+=spacing)dab(p[0]+ux*d,p[1]+uy*d,ux,uy);state.carry=(state.carry+len)%spacing;
  }
- if(state.work&&dirtyR>dirtyL&&dirtyB>dirtyT)ctx.putImageData(state.work,0,0,dirtyL,dirtyT,dirtyR-dirtyL,dirtyB-dirtyT);
  return state;
 }
-function effect(c,a,state){
+function effect(c,a){
  if(a.blurSettings?.powerVersion===3&&['direction','strand'].includes(a.blurSettings.flow))return fastDirectionBlur(c,a);
  if(a.tool!=='blur'||!a.blurSettings)return legacyBlurEffect(c,a);
  const ctx=c.getContext('2d',{willReadFrequently:true}),r=Math.max(2,a.size/2),strength=Math.max(0,Math.min(1,a.strength/100));
  const blurCfg=a.tool==='blur'?blurToolSettings(a):null;
- const enhanced=blurCfg.flow!=='off'&&[2,4].includes(a.blurSettings?.powerVersion);const corrected=a.blurSettings?.powerVersion===4;
+ const enhanced=blurCfg.flow!=='off'&&a.blurSettings?.powerVersion===2;
  const reach=enhanced?Math.max(2,blurCfg.length/100*Math.max(6,r*(1.1+1.9*strength))):0;
  const pad=enhanced?Math.ceil(reach*1.4+8):4;
- // Full-resolution working image; each dab still samples its own immutable pre-dab pixels.
- if(enhanced&&!state)state={image:ctx.getImageData(0,0,c.width,c.height)};
- let dl=c.width,dt=c.height,dr=0,db=0;
- const work=enhanced?state.image.data:null;
- const accum=new Float64Array(4);
- const sampleCount=Math.min(25,Math.max(9,Math.round(5+reach/2.4)));
- const taps=Array.from({length:sampleCount},(_,i)=>{const t=i/(sampleCount-1)*2-1;return [t,1-Math.abs(t)*.25]});
- for(let n=a._localBlurContinuation===true?1:0;n<a.points.length;n++){
+ for(let n=0;n<a.points.length;n++){
   const p=a.points[n],last=a.points[Math.max(0,n-1)];
   if(a.tool==='warp'&&n===0)continue;
   let x0=Math.max(0,Math.floor(p[0]-r-pad)),y0=Math.max(0,Math.floor(p[1]-r-pad)),w=enhanced?Math.min(c.width,Math.ceil(p[0]+r+pad))-x0:Math.min(c.width-x0,Math.ceil(r*2+8)),h=enhanced?Math.min(c.height,Math.ceil(p[1]+r+pad))-y0:Math.min(c.height-y0,Math.ceil(r*2+8));
   if(w<1||h<1)continue;
-  let im=work?null:ctx.getImageData(x0,y0,w,h),src,dst;
-  if(work){const bytes=w*h*4;if(!state.scratch||state.scratch.length<bytes)state.scratch=new Uint8ClampedArray(bytes);src=state.scratch;for(let y=0;y<h;y++){const offset=((y+y0)*c.width+x0)*4;src.set(work.subarray(offset,offset+w*4),y*w*4)}dst=work;}else{src=new Uint8ClampedArray(im.data);dst=im.data;}
-  let dx=(p[0]-last[0])*strength,dy=(p[1]-last[1])*strength;
+  let im=ctx.getImageData(x0,y0,w,h),src=new Uint8ClampedArray(im.data),dst=im.data,dx=(p[0]-last[0])*strength,dy=(p[1]-last[1])*strength;
   let radius=Math.max(1,Math.round(1+strength*4)),sums;
   if(a.tool==='blur'&&(!enhanced||Math.hypot(dx,dy)<=.01)){
    sums=Array.from({length:4},()=>new Float64Array((w+1)*(h+1)));
@@ -4738,7 +4726,7 @@ function effect(c,a,state){
   const ux=motionLen?dx/motionLen:1,uy=motionLen?dy/motionLen:0,px=-uy,py=ux;
   for(let y=enhanced?Math.max(0,Math.floor(p[1]-r-y0)):0;y<(enhanced?Math.min(h,Math.ceil(p[1]+r-y0)):h);y++)for(let x=enhanced?Math.max(0,Math.floor(p[0]-r-x0)):0;x<(enhanced?Math.min(w,Math.ceil(p[0]+r-x0)):w);x++){
    let dist=Math.hypot(x+x0-p[0],y+y0-p[1]);if(dist>=r)continue;
-   let fall=Math.pow(1-dist/r,2),i=(y*w+x)*4,di=work?((y+y0)*c.width+x+x0)*4:i;
+   let fall=Math.pow(1-dist/r,2),i=(y*w+x)*4;
    if(a.tool==='warp'){
     let sx=Math.max(0,Math.min(w-1,x-dx*fall)),sy=Math.max(0,Math.min(h-1,y-dy*fall)),xx=Math.floor(sx),yy=Math.floor(sy),fx=sx-xx,fy=sy-yy;
     for(let k=0;k<4;k++){
@@ -4756,24 +4744,18 @@ function effect(c,a,state){
     const samples=enhanced?Math.min(25,Math.max(9,Math.round(5+len/2.4))):Math.max(5,Math.round(5+len/2.4));
     const strandness=blurCfg.flow==='strand'?blurCfg.strand/100:0;
     const jitter=blurCfg.jitter/100;
-    const laneBase=(blurCfg.flow==='strand'?blurNoise(x+x0,y+y0,2)-.5:0)*len*.18*(strandness*1.8+jitter*.6);const quickJitter=corrected&&jitter&&blurCfg.flow!=='strand'?(blurNoise(x+x0,y+y0,3)-.5)*jitter*1.2:0;
-    let acc=accum;acc.fill(0);let weightSum=0;
+    const laneBase=(blurNoise(x+x0,y+y0,2)-.5)*len*.18*(strandness*1.8+jitter*.6);
+    let acc=[0,0,0,0],weightSum=0;
     for(let s=0;s<samples;s++){
-     const t=enhanced?taps[s][0]:s/(samples-1)*2-1,weight=enhanced?taps[s][1]:1-Math.abs(t)*.72;
+     const t=s/(samples-1)*2-1,weight=1-Math.abs(t)*(enhanced?.25:.72);
      let lateral=0;
      if(blurCfg.flow==='strand')lateral=laneBase+Math.sin(t*6.283+(x+x0)*0.09+(y+y0)*0.05)*(1.2+strandness*3);
-     else lateral=corrected?quickJitter*(1-Math.abs(t)*.5):(blurNoise(x+x0+s*3,y+y0+s*5,3)-.5)*jitter*1.2;
-     const sx=Math.max(0,Math.min(w-1,x+ux*t*len+px*lateral)),sy=Math.max(0,Math.min(h-1,y+uy*t*len+py*lateral));
-     const xx=Math.floor(sx),yy=Math.floor(sy),fx=sx-xx,fy=sy-yy;
-     const j00=(yy*w+xx)*4,j10=(yy*w+Math.min(w-1,xx+1))*4,j01=(Math.min(h-1,yy+1)*w+xx)*4,j11=(Math.min(h-1,yy+1)*w+Math.min(w-1,xx+1))*4;
-     if(corrected){
-      const w0=(1-fx)*(1-fy)*weight*src[j00+3],w1=fx*(1-fy)*weight*src[j10+3],w2=(1-fx)*fy*weight*src[j01+3],w3=fx*fy*weight*src[j11+3];
-      acc[3]+=w0+w1+w2+w3;
-      for(let k=0;k<3;k++)acc[k]+=src[j00+k]*w0+src[j10+k]*w1+src[j01+k]*w2+src[j11+k]*w3;
-     }else for(let k=0;k<4;k++)acc[k]+=(src[j00+k]*(1-fx)*(1-fy)+src[j10+k]*fx*(1-fy)+src[j01+k]*(1-fx)*fy+src[j11+k]*fx*fy)*weight;
+     else lateral=(blurNoise(x+x0+s*3,y+y0+s*5,3)-.5)*jitter*1.2;
+     const sample=blurSampleBilinear(src,w,h,x+ux*t*len+px*lateral,y+uy*t*len+py*lateral);
+     for(let k=0;k<4;k++)acc[k]+=sample[k]*weight;
      weightSum+=weight;
     }
-    if(corrected){const alpha=acc[3];for(let k=0;k<3;k++)acc[k]=alpha?acc[k]/alpha:0;acc[3]=alpha/Math.max(.0001,weightSum);}else for(let k=0;k<4;k++)acc[k]/=Math.max(.0001,weightSum);blurred=acc;
+    blurred=acc.map(v=>v/Math.max(.0001,weightSum));
    }else{
     let l=Math.max(0,x-localRadius),t=Math.max(0,y-localRadius),rr=Math.min(w,x+localRadius+1),b=Math.min(h,y+localRadius+1),count=(rr-l)*(b-t),avg=[];
     for(let k=0;k<4;k++){
@@ -4783,22 +4765,15 @@ function effect(c,a,state){
     for(let k=0;k<4;k++)blurred[k]=k===3?avg[3]:(avg[3]?avg[k]*255/avg[3]:0);
    }
    const amount=Math.max(0,Math.min(1,enhanced&&directional?strength*Math.pow(1-dist/r,2-1.5*strength)*(1+1.4*strength):fall*strength));
-   if(corrected){
-    const sa=src[i+3]/255,ba=blurred[3]/255,wa=sa*(1-amount),wb=ba*amount,total=wa+wb;
-    for(let k=0;k<3;k++){const mixed=sa?blendChannel(src[i+k],blurred[k],blurCfg.blend):blurred[k];dst[di+k]=total?(src[i+k]*wa+mixed*wb)/total:0;}
-    dst[di+3]=total*255;continue;
-   }
    const alphaBlend=(blurred[3]??src[i+3])/255;
    for(let k=0;k<3;k++){
     const mixed=blendChannel(src[i+k],Math.max(0,Math.min(255,blurred[k])),blurCfg.blend);
-    dst[di+k]=src[i+k]*(1-amount)+mixed*amount*Math.max(.28,alphaBlend);
+    dst[i+k]=src[i+k]*(1-amount)+mixed*amount*Math.max(.28,alphaBlend);
    }
-   dst[di+3]=src[i+3]*(1-amount)+Math.max(src[i+3],blurred[3]??src[i+3])*amount;
+   dst[i+3]=src[i+3]*(1-amount)+Math.max(src[i+3],blurred[3]??src[i+3])*amount;
   }
-  if(work){dl=Math.min(dl,Math.max(0,Math.floor(p[0]-r)));dt=Math.min(dt,Math.max(0,Math.floor(p[1]-r)));dr=Math.max(dr,Math.min(c.width,Math.ceil(p[0]+r)));db=Math.max(db,Math.min(c.height,Math.ceil(p[1]+r)));}else ctx.putImageData(im,x0,y0)
+  ctx.putImageData(im,x0,y0)
  }
- if(work&&dr>dl&&db>dt)ctx.putImageData(state.image,0,0,dl,dt,dr-dl,db-dt);
- return state;
 }
 // Resample fast pointer motion and use premultiplied bilinear sampling.
 
@@ -5119,7 +5094,7 @@ snapshot(){return{w:this.w,h:this.h,base:this.base.map(c=>c.toDataURL()),ops:thi
 
 
 /* SECTION: engine/_close.txt */
-return{Engine,make,clone,image,apply,maskCanvas,packMask,validMask,unpackMask,fillMask,selection,warp,fastDirectionBlur,effect,strokeInk,releaseStrokeInk,moveStrokeInk,selectionBox,cutSelection,clearSelection,drawSelection,identityTransform,area,packCut,unpackCut,validClip,simplifyPoints};})();
+return{Engine,make,clone,image,apply,maskCanvas,packMask,validMask,unpackMask,fillMask,selection,warp,fastDirectionBlur,strokeInk,releaseStrokeInk,moveStrokeInk,selectionBox,cutSelection,clearSelection,drawSelection,identityTransform,area,packCut,unpackCut,validClip,simplifyPoints};})();
 
 
 </script>
@@ -6548,8 +6523,7 @@ function gestureMove(){
 // The local ink surface is independent of committed shared layers.
 let penPreview=null;
 function releasePenPreview(){if(penPreview){freeInk(penPreview);if(penPreview.canvas)penPreview.canvas.width=penPreview.canvas.height=0;if(penPreview.layer)penPreview.layer.width=penPreview.layer.height=0;penPreview=null}}
-let effectCache=null,effectFrame=0,autoBlurScale=.5,autoBlurInterval=1000/60;
-function blurPreviewQuality(){return window.ArtLagSettings?.blurQuality?.()||"auto"}
+let effectCache=null,effectFrame=0;
 function releaseEffectPreview(){if(effectCache){effectCache.canvas.width=effectCache.canvas.height=0;effectCache=null}}
 let lastPhotoPreviewAt=0;
 function scheduleEffectPreview(){
@@ -6574,11 +6548,12 @@ function paintEffectPreview(ctx){
   const cache=effectCache;
   if(cache.count<a.points.length){
     if(a.tool==='mosaic'||a.tool==='colorConvert'){const now=performance.now();if(!cache.count||now-(cache.lastMosaicPreview||0)>=(a.tool==='colorConvert'?140:75)){cache.canvas.width=cache.canvas.height=0;cache.canvas=E.clone(layers[a.layer]);E.apply(cache.canvas,a);cache.count=a.points.length;cache.lastMosaicPreview=now;}}else{
-    const direction=deferredDirectionBlur(a),continuation=direction&&cache.count>0;
-    const start=a.tool==='warp'||continuation?Math.max(0,cache.count-1):cache.count;
+    const fast=deferredDirectionBlur(a)&&a.blurSettings?.powerVersion===3;
+    const start=a.tool==='warp'||fast?Math.max(0,cache.count-1):cache.count;
+    if(fast)cache.directionState=E.fastDirectionBlur(cache.canvas,{...a,points:a.points.slice(start)},cache.directionState);
+    else
     if(a.tool==='warp'&&a.warpVersion===2)cache.warpState=E.warp(cache.canvas,{...a,points:a.points.slice(start)},cache.warpState);
-    else if(direction&&[2,4].includes(a.blurSettings?.powerVersion)&&!a.pixelGrid)cache.blurState=E.effect(cache.canvas,{...a,points:a.points.slice(start),_localBlurContinuation:continuation},cache.blurState);
-    else E.apply(cache.canvas,{...a,points:a.points.slice(start),_localBlurContinuation:continuation});
+    else E.apply(cache.canvas,{...a,points:a.points.slice(start)});
     cache.count=a.points.length;
     }
   }
@@ -29860,8 +29835,8 @@ window.ArtRoundAlbumImage=async(mode,state)=>{
   lite:{previewMs:100,cursorMs:300,batchMs:1000}
  };
  const clamp=(v,min,max)=>Math.max(min,Math.min(max,Math.round(Number(v)||min)));
- let settings={mode:'normal',custom:{},blurQuality:'auto'};
- try{const v=JSON.parse(localStorage.getItem(key)||'null');if(v&&['high','normal','lite'].includes(v.mode))settings={mode:v.mode,custom:v.custom&&typeof v.custom==='object'?v.custom:{},blurQuality:['auto','lite','normal','high'].includes(v.blurQuality)?v.blurQuality:'auto'}}catch{}
+ let settings={mode:'normal',custom:{}};
+ try{const v=JSON.parse(localStorage.getItem(key)||'null');if(v&&['high','normal','lite'].includes(v.mode))settings={mode:v.mode,custom:v.custom&&typeof v.custom==='object'?v.custom:{}}}catch{}
  function effective(){return{...presets[settings.mode],...(settings.custom[settings.mode]||{})}}
  function previewEnabled(){return settings.mode==='high'}
  function previewInterval(){return clamp(effective().previewMs,60,500)}
@@ -29880,7 +29855,6 @@ window.ArtRoundAlbumImage=async(mode,state)=>{
   $('artLagDetailHint').textContent='高機能だけ途中プレビュー、軽量だけまとめ間隔を調整できます。変更はこの端末だけに適用されます。';
  }
  function saveInputs(){
-
   settings.custom[settings.mode]={previewMs:clamp($('artLagPreview').value,60,500),cursorMs:clamp($('artLagCursor').value,70,1000),batchMs:clamp($('artLagBatch').value,250,2500)};
  }
  dlg.querySelectorAll('[data-lag]').forEach(b=>b.onclick=()=>{saveInputs();settings.mode=b.dataset.lag;draw();});
@@ -29889,7 +29863,7 @@ window.ArtRoundAlbumImage=async(mode,state)=>{
  $('artLagClose').onclick=()=>dlg.close();
  function open(){draw();if(!dlg.open)dlg.showModal()}
  document.querySelector('#artLagHomeButton')?.addEventListener('click',open);
- window.ArtLagSettings={open,previewEnabled,previewInterval,cursorInterval,batchEnabled,batchInterval,getMode:()=>settings.mode,blurQuality:()=>settings.blurQuality};
+ window.ArtLagSettings={open,previewEnabled,previewInterval,cursorInterval,batchEnabled,batchInterval,getMode:()=>settings.mode};
 })();
 </script>
 
@@ -30462,7 +30436,7 @@ window.ArtRoundAlbumImage=async(mode,state)=>{
   document.getElementById('blurStrandModal').oninput=e=>{blurState.strand=Number(e.target.value);saveBlur()};
   document.getElementById('blurJitterModal').oninput=e=>{blurState.jitter=Number(e.target.value);saveBlur()};
  }
- window.ArtBlurBrush={open:openBlur,exportStrokeSettings:()=>({...blurState,powerVersion:4})};
+ window.ArtBlurBrush={open:openBlur,exportStrokeSettings:()=>({...blurState,powerVersion:3})};
  document.addEventListener('click',e=>{const button=e.target.closest?.('button[data-tool="blur"]');if(button&&prefs.tool==='blur'&&!window.ArtPetMode?.active?.()){e.preventDefault();e.stopImmediatePropagation();openBlur()}},true);
  const pen=document.getElementById('penTypeLabel'),feel=document.getElementById('drawingFeelSettings');if(pen&&feel){const body=feel.querySelector('.art-category-body');if(body)body.prepend(pen);else feel.querySelector('summary').after(pen)}
 })();
