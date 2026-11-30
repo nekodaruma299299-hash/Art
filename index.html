@@ -4705,7 +4705,7 @@ function effect(c,a){
  const enhanced=blurCfg.flow!=='off'&&a.blurSettings?.powerVersion===2;
  const reach=enhanced?Math.max(2,blurCfg.length/100*Math.max(6,r*(1.1+1.9*strength))):0;
  const pad=enhanced?Math.ceil(reach*1.4+8):4;
- for(let n=0;n<a.points.length;n++){
+ for(let n=a._localBlurContinuation===true?1:0;n<a.points.length;n++){
   const p=a.points[n],last=a.points[Math.max(0,n-1)];
   if(a.tool==='warp'&&n===0)continue;
   let x0=Math.max(0,Math.floor(p[0]-r-pad)),y0=Math.max(0,Math.floor(p[1]-r-pad)),w=enhanced?Math.min(c.width,Math.ceil(p[0]+r+pad))-x0:Math.min(c.width-x0,Math.ceil(r*2+8)),h=enhanced?Math.min(c.height,Math.ceil(p[1]+r+pad))-y0:Math.min(c.height-y0,Math.ceil(r*2+8));
@@ -6547,55 +6547,20 @@ function paintEffectPreview(ctx){
   const a=stroke;if(!a||!['warp','blur','mosaic','colorConvert'].includes(a.tool))return;
   const layers=visibleLayers();
   if(!effectCache||effectCache.stroke!==a||effectCache.revision!==engine.revision||effectCache.localVersion!==localViewVersion){
-    if(effectCache)effectCache.canvas.width=effectCache.canvas.height=0;
-    const fast=deferredDirectionBlur(a)&&a.blurSettings?.powerVersion===3,quality=blurPreviewQuality();
-    const scale=fast?({lite:.25,normal:.5,high:1,auto:autoBlurScale}[quality]||.5):1;
-    const canvas=scale===1?E.clone(layers[a.layer]):E.make(Math.max(1,Math.ceil(engine.w*scale)),Math.max(1,Math.ceil(engine.h*scale)));
-    if(scale!==1)canvas.getContext('2d',{willReadFrequently:true}).drawImage(layers[a.layer],0,0,canvas.width,canvas.height);
-    const baseCanvas=fast?E.clone(canvas):null;
-    effectCache={stroke:a,revision:engine.revision,localVersion:localViewVersion,canvas,baseCanvas,count:0,scale,quality,lastDirectionAt:-Infinity};
+    if(effectCache)effectCache.canvas.width=effectCache.canvas.height=0;effectCache={stroke:a,revision:engine.revision,localVersion:localViewVersion,canvas:E.clone(layers[a.layer]),count:0};
   }
   const cache=effectCache;
   if(cache.count<a.points.length){
     if(a.tool==='mosaic'||a.tool==='colorConvert'){const now=performance.now();if(!cache.count||now-(cache.lastMosaicPreview||0)>=(a.tool==='colorConvert'?140:75)){cache.canvas.width=cache.canvas.height=0;cache.canvas=E.clone(layers[a.layer]);E.apply(cache.canvas,a);cache.count=a.points.length;cache.lastMosaicPreview=now;}}else{
-    const fast=deferredDirectionBlur(a)&&a.blurSettings?.powerVersion===3;
-    const start=a.tool==='warp'||fast?Math.max(0,cache.count-1):cache.count;
-    if(fast){
-      const now=performance.now(),interval=cache.quality==='auto'?autoBlurInterval:1000/60;
-      if(now-cache.lastDirectionAt>=interval-1){
-       const t=performance.now(),scale=cache.scale,sx=cache.canvas.width/engine.w,sy=cache.canvas.height/engine.h;
-       // Rebuild the lightweight preview from the original layer each frame.
-       // This avoids residual afterimages while keeping the final committed stroke unchanged.
-       let end=Math.min(a.points.length,Math.max(2,cache.count+1)),distance=0;
-       const budget=Math.max(40,a.size*2.2)/(scale*scale);
-       for(let i=1;i<end;i++)distance+=Math.hypot(a.points[i][0]-a.points[i-1][0],a.points[i][1]-a.points[i-1][1]);
-       while(end<a.points.length&&distance<budget&&end<256){distance+=Math.hypot(a.points[end][0]-a.points[end-1][0],a.points[end][1]-a.points[end-1][1]);end++;}
-       if(cache.baseCanvas){
-        const reset=cache.canvas.getContext('2d',{willReadFrequently:true});
-        reset.clearRect(0,0,cache.canvas.width,cache.canvas.height);
-        reset.drawImage(cache.baseCanvas,0,0);
-       }
-       const points=a.points.slice(0,end).map(p=>[p[0]*sx,p[1]*sy,...p.slice(2)]);
-       // Use the smoother direction-blur renderer for self preview, but keep it low-resolution and throttled.
-       // This avoids the stripe/afterimage look while preserving the richer final stroke on commit.
-       E.apply(cache.canvas,{...a,size:a.size*scale,points,blurSettings:{...a.blurSettings,powerVersion:2}});
-       cache.count=end;cache.lastDirectionAt=now;
-       if(cache.quality==='auto'){
-        const elapsed=performance.now()-t;
-        if(elapsed>26){autoBlurInterval=1000/30;autoBlurScale=.25;}
-        else if(elapsed>15){autoBlurInterval=1000/45;autoBlurScale=.5;}
-        else if(elapsed<9&&scale===.5){autoBlurInterval=1000/60;autoBlurScale=.5;}
-       }
-      }
-      if(cache.count<a.points.length)scheduleEffectPreview();
-    }else
+    const direction=deferredDirectionBlur(a),continuation=direction&&cache.count>0;
+    const start=a.tool==='warp'||continuation?Math.max(0,cache.count-1):cache.count;
     if(a.tool==='warp'&&a.warpVersion===2)cache.warpState=E.warp(cache.canvas,{...a,points:a.points.slice(start)},cache.warpState);
-    else E.apply(cache.canvas,{...a,points:a.points.slice(start)});
-    if(!fast)cache.count=a.points.length;
+    else E.apply(cache.canvas,{...a,points:a.points.slice(start),_localBlurContinuation:continuation});
+    cache.count=a.points.length;
     }
   }
   ctx.save();ctx.globalAlpha=1;if(document.getElementById('artopiaLayerGuide')?.hidden===false)ctx.clearRect(0,0,engine.w,engine.h);else{ctx.fillStyle='white';ctx.fillRect(0,0,engine.w,engine.h)}
-  layers.forEach((layer,i)=>{ctx.globalAlpha=prefs.opacities[i]/100;ctx.drawImage(i===a.layer?cache.canvas:layer,0,0,engine.w,engine.h)});
+  layers.forEach((layer,i)=>{ctx.globalAlpha=prefs.opacities[i]/100;ctx.drawImage(i===a.layer?cache.canvas:layer,0,0)});
   ctx.restore();
 }
 
@@ -29881,18 +29846,18 @@ window.ArtRoundAlbumImage=async(mode,state)=>{
  function batchEnabled(){return settings.mode==='lite'}
  function batchInterval(){return clamp(effective().batchMs,250,2500)}
  const dlg=document.createElement('dialog');dlg.id='artLagDialog';dlg.setAttribute('aria-label','ラグ改善設定');
- dlg.innerHTML='<div class="lag-head"><h2>ラグ改善</h2><button type="button" id="artLagClose">閉じる</button></div><div class="lag-body"><p class="lag-help">端末ごとの動作設定です。自分の描画はどのモードでもすぐ表示されます。</p><div class="lag-modes"><button type="button" class="lag-mode" data-lag="high">高機能</button><button type="button" class="lag-mode" data-lag="normal">通常</button><button type="button" class="lag-mode" data-lag="lite">軽量</button></div><p id="artLagDescription" class="lag-help"></p><details open><summary>詳細設定</summary><label class="lag-field"><span id="artLagPreviewLabel">途中プレビュー送信間隔（ミリ秒）</span><input id="artLagPreview" type="number" min="60" max="500" step="10"></label><label class="lag-field"><span>カーソル送信間隔（ミリ秒）</span><input id="artLagCursor" type="number" min="70" max="1000" step="10"></label><label class="lag-field"><span>完成した筆跡のまとめ間隔（ミリ秒）</span><input id="artLagBatch" type="number" min="250" max="2500" step="50"></label><label class="lag-field"><span>方向ぼかしの描画品質</span><select id="artLagBlurQuality"><option value="auto">自動（推奨）</option><option value="lite">軽量（25%）</option><option value="normal">標準（50%）</option><option value="high">高品質（100%）</option></select></label><p class="lag-help">描画中だけ解像度を変更します。確定後はすべて原寸です。自動は負荷が高いと次の一筆から軽量化します。</p><p class="lag-help" id="artLagDetailHint">設定は各モードごとに保存されます。</p></details></div><div class="lag-actions"><button type="button" id="artLagReset">このモードを初期値へ</button><button type="button" class="primary" id="artLagSave">適用して閉じる</button></div>';
+ dlg.innerHTML='<div class="lag-head"><h2>ラグ改善</h2><button type="button" id="artLagClose">閉じる</button></div><div class="lag-body"><p class="lag-help">端末ごとの動作設定です。自分の描画はどのモードでもすぐ表示されます。</p><div class="lag-modes"><button type="button" class="lag-mode" data-lag="high">高機能</button><button type="button" class="lag-mode" data-lag="normal">通常</button><button type="button" class="lag-mode" data-lag="lite">軽量</button></div><p id="artLagDescription" class="lag-help"></p><details open><summary>詳細設定</summary><label class="lag-field"><span id="artLagPreviewLabel">途中プレビュー送信間隔（ミリ秒）</span><input id="artLagPreview" type="number" min="60" max="500" step="10"></label><label class="lag-field"><span>カーソル送信間隔（ミリ秒）</span><input id="artLagCursor" type="number" min="70" max="1000" step="10"></label><label class="lag-field"><span>完成した筆跡のまとめ間隔（ミリ秒）</span><input id="artLagBatch" type="number" min="250" max="2500" step="50"></label><p class="lag-help" id="artLagDetailHint">設定は各モードごとに保存されます。</p></details></div><div class="lag-actions"><button type="button" id="artLagReset">このモードを初期値へ</button><button type="button" class="primary" id="artLagSave">適用して閉じる</button></div>';
  document.body.appendChild(dlg);
  const $=id=>dlg.querySelector('#'+id);
  function draw(){
   dlg.querySelectorAll('[data-lag]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.lag===settings.mode)));
-  $('artLagBlurQuality').value=settings.blurQuality;const v=effective();$('artLagPreview').value=v.previewMs;$('artLagCursor').value=v.cursorMs;$('artLagBatch').value=v.batchMs;
+  const v=effective();$('artLagPreview').value=v.previewMs;$('artLagCursor').value=v.cursorMs;$('artLagBatch').value=v.batchMs;
   $('artLagPreview').disabled=settings.mode!=='high';$('artLagBatch').disabled=settings.mode!=='lite';
   $('artLagDescription').textContent=({high:'描画途中の線も相手へ共有します。通信負荷は高めです。',normal:'筆を離したときに一筆を送信します。おすすめの初期設定です。',lite:'完成した筆跡を一定時間ためてまとめて送信します。相手への反映は少し遅れます。'})[settings.mode];
   $('artLagDetailHint').textContent='高機能だけ途中プレビュー、軽量だけまとめ間隔を調整できます。変更はこの端末だけに適用されます。';
  }
  function saveInputs(){
-  settings.blurQuality=$('artLagBlurQuality').value;
+
   settings.custom[settings.mode]={previewMs:clamp($('artLagPreview').value,60,500),cursorMs:clamp($('artLagCursor').value,70,1000),batchMs:clamp($('artLagBatch').value,250,2500)};
  }
  dlg.querySelectorAll('[data-lag]').forEach(b=>b.onclick=()=>{saveInputs();settings.mode=b.dataset.lag;draw();});
@@ -30474,7 +30439,7 @@ window.ArtRoundAlbumImage=async(mode,state)=>{
   document.getElementById('blurStrandModal').oninput=e=>{blurState.strand=Number(e.target.value);saveBlur()};
   document.getElementById('blurJitterModal').oninput=e=>{blurState.jitter=Number(e.target.value);saveBlur()};
  }
- window.ArtBlurBrush={open:openBlur,exportStrokeSettings:()=>({...blurState,powerVersion:3})};
+ window.ArtBlurBrush={open:openBlur,exportStrokeSettings:()=>({...blurState,powerVersion:2})};
  document.addEventListener('click',e=>{const button=e.target.closest?.('button[data-tool="blur"]');if(button&&prefs.tool==='blur'&&!window.ArtPetMode?.active?.()){e.preventDefault();e.stopImmediatePropagation();openBlur()}},true);
  const pen=document.getElementById('penTypeLabel'),feel=document.getElementById('drawingFeelSettings');if(pen&&feel){const body=feel.querySelector('.art-category-body');if(body)body.prepend(pen);else feel.querySelector('summary').after(pen)}
 })();
