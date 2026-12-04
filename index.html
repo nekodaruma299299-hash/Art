@@ -8831,8 +8831,8 @@ window.ArtAnswer=(()=>{
 /* SECTION: features/keys.js */
 'use strict';
 window.ArtKeys=(()=>{
- const defaults={pen:'P',eraser:'E',warp:'W',blur:'B',lasso:'L',fill:'F',eyedrop:'I',mosaic:'M',colorConvert:'C',shape:'S',pet:'N',sizeDown:'[',sizeUp:']',pan:'H',layer:'Q',fit:'0',undo:'Mod+Z',redo:'Mod+Shift+Z',holdPan:'Space',holdPen:'P',holdEraser:'',holdSwap:'E',wheelRotate:'Shift'};
- const names={pen:'ペン',eraser:'消しゴム',warp:'歪み',blur:'ぼかし',lasso:'投げ縄',fill:'塗りつぶし',eyedrop:'スポイト',mosaic:'モザイク',colorConvert:'色変換',shape:'図形・直線',pet:'なでなで',sizeDown:'ペンサイズを小さく（−）',sizeUp:'ペンサイズを大きく（＋）',pan:'移動モード切替',layer:'次のレイヤー',fit:'全体表示',undo:'一回戻る',redo:'一回進む',holdPan:'押している間だけ移動',holdPen:'一時的にペン',holdEraser:'一時的に消しゴム',holdSwap:'ペン⇄消しゴムの一時切替',wheelRotate:'キャンバス回転＋ホイール'};
+ const defaults={pen:'P',eraser:'E',warp:'W',blur:'B',lasso:'L',fill:'F',eyedrop:'I',mosaic:'M',colorConvert:'C',shape:'S',pet:'N',sizeDown:'[',sizeUp:']',pan:'H',layer:'Q',zoomOut:'-',zoomIn:'=',fit:'0',undo:'Mod+Z',redo:'Mod+Shift+Z',holdPan:'Space',holdPen:'P',holdEraser:'',holdSwap:'E',wheelRotate:'Shift'};
+ const names={pen:'ペン',eraser:'消しゴム',warp:'歪み',blur:'ぼかし',lasso:'投げ縄',fill:'塗りつぶし',eyedrop:'スポイト',mosaic:'モザイク',colorConvert:'色変換',shape:'図形・直線',pet:'なでなで',sizeDown:'ペンサイズを小さく（−）',sizeUp:'ペンサイズを大きく（＋）',pan:'移動モード切替',layer:'次のレイヤー',zoomOut:'画面を縮小（−）',zoomIn:'画面を拡大（＋）',fit:'全体表示',undo:'一回戻る',redo:'一回進む',holdPan:'押している間だけ移動',holdPen:'一時的にペン',holdEraser:'一時的に消しゴム',holdSwap:'ペン⇄消しゴムの一時切替',wheelRotate:'キャンバス回転＋ホイール'};
  const isHold=k=>k.startsWith('hold');
  const isWheel=k=>k==='wheelRotate';
  let bindings={...defaults},holding=null;
@@ -8855,7 +8855,7 @@ window.ArtKeys=(()=>{
    if(creative==='dot'||creative==='dot-eraser'){
     const el=$('#dotSize');el.value=Math.max(+el.min,Math.min(+el.max,+el.value+delta));el.dispatchEvent(new Event('input',{bubbles:true}));
    }else $('#'+(delta>0?'sizePlus':'sizeMinus'))?.click();
-  }else{const id={pan:'panBtn',layer:'layerBtn',fit:'fitBtn',undo:'undoBtn',redo:'redoBtn'}[action];if(id)$('#'+id)?.click()}
+  }else{const id={pan:'panBtn',layer:'layerBtn',zoomOut:'zoomOutBtn',zoomIn:'zoomInBtn',fit:'fitBtn',undo:'undoBtn',redo:'redoBtn'}[action];if(id)$('#'+id)?.click()}
  }
 
  function release(tap=false){const h=holding;if(!h)return;holding=null;clearTimeout(h.timer);if(!room||!engine)return;if(h.active){if(h.action==='holdPan'&&window.ArtPetMode?.active?.()){gesture=null;updateSnapOutline()}else clearInputState(true);changeSetting('tool',h.original);changeSetting('pan',h.pan);if(h.action!=='holdPan'){window.ArtCreativeTools?.setMode?.(h.creative);if(h.pet)window.ArtPetMode?.set?.(true)}if(h.action!=='holdPan')window.ArtSound?.play('low')}else if(tap&&h.tap)execute(h.tap)}
@@ -8871,7 +8871,7 @@ window.ArtKeys=(()=>{
  const typing=e=>e.target.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])');
  document.addEventListener('keydown',e=>{if(e.isComposing||typing(e)||$('#modal').open||!room||$('#studio').hidden)return;const v=normKey(e);if(v&&!['Shift','Alt','Control','Meta'].includes(v))wheelPressed.add(v);},true);
  document.addEventListener('keyup',e=>wheelPressed.delete(normKey(e)),true);
- document.addEventListener('keydown',e=>{if(e.isComposing||typing(e)||$('#modal').open||!room||$('#studio').hidden)return;if(e.key==='Escape'){release();if(selection)cancelSelection();else if(pan)changeSetting('pan',false);return}const key=chord(e),tap=Object.keys(bindings).find(k=>!isHold(k)&&!isWheel(k)&&bindings[k]&&bindings[k]===key),hold=Object.keys(bindings).find(k=>isHold(k)&&bindings[k]&&bindings[k]===key);if(!tap&&!hold)return;e.preventDefault();if(e.repeat){if(!hold&&(tap==='sizeDown'||tap==='sizeUp'))execute(tap);return}if(hold)beginHold(e,hold,tap);else{release();execute(tap)}});
+ document.addEventListener('keydown',e=>{if(e.isComposing||typing(e)||$('#modal').open||!room||$('#studio').hidden)return;if(e.key==='Escape'){release();if(selection)cancelSelection();else if(pan)changeSetting('pan',false);return}const key=chord(e),tap=Object.keys(bindings).find(k=>!isHold(k)&&!isWheel(k)&&bindings[k]&&bindings[k]===key),hold=Object.keys(bindings).find(k=>isHold(k)&&bindings[k]&&bindings[k]===key);if(!tap&&!hold)return;e.preventDefault();if(e.repeat){if(!hold&&(['sizeDown','sizeUp','zoomOut','zoomIn'].includes(tap)))execute(tap);return}if(hold)beginHold(e,hold,tap);else{release();execute(tap)}});
  document.addEventListener('keyup',e=>{const h=holding;if(!h)return;const main=e.code===h.code||(!e.code&&e.key===h.key),modifier=(h.mod&&['Control','Meta'].includes(e.key))||(h.alt&&e.key==='Alt')||(h.shift&&e.key==='Shift');if(main||modifier){e.preventDefault();release(main)}});window.addEventListener('blur',()=>{release();wheelPressed.clear()});document.addEventListener('visibilitychange',()=>{if(document.hidden){release();wheelPressed.clear()}});document.addEventListener('focusin',e=>{if(typing(e)){release();wheelPressed.clear()}});
  return{release,show,matchesWheelRotate,isHoldingPan:()=>!!(holding?.active&&holding.action==='holdPan')};
 })();
@@ -28243,7 +28243,7 @@ if(location.protocol==='https:')setTimeout(()=>{if(!initialized&&!initializing)v
     ${row('museum','美術館','›','','museum')}
     ${row('share','共有','›','hub-entry--share','share')}
    </details>
-   <div class="hub-shortcut">${row('operations','操作設定','›','','settings')}${row('keys','キー設定','›','','keyboard')}${row('cursor','カーソル設定','›','','cursor')}${row('pet-cursor','なでなでカーソル設定','›','','cursor')}${row('lag','ラグ改善','›','','lag')}${row('settings','部屋設定','›','','settings')}${row('leave','退出する')}</div>
+   <div class="hub-shortcut">${row('operations','操作設定','›','','settings')}${row('keys','キー設定','›','','keyboard')}${row('cursor','カーソル設定','›','','cursor')}${row('lag','ラグ改善','›','','lag')}${row('settings','部屋設定','›','','settings')}${row('leave','退出する')}</div>
    <div class="hub-shortcut">${row('code','合言葉 <span class="hub-code">'+esc(info.code)+'</span>','›','','key')}${row('copy-code','合言葉をコピー','›','','copy')}</div>
    <p class="hub-caption">交流画面を閉じると、この描画画面に戻れます。共有は公開ルームの部屋主のみ利用できます。</p>
   </div>`;
