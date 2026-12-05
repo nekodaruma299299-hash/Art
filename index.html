@@ -6557,7 +6557,7 @@ function requestCanvasFit(){
  if(canvasFitFrame)return;const token=sessionToken;
  canvasFitFrame=requestAnimationFrame(()=>{canvasFitFrame=0;if(token!==sessionToken||!engine||$('#studio').hidden)return;const r=viewport.getBoundingClientRect();if(r.width>46&&r.height>55)fitView()});
 }
-function render(){if(!engine)return;if(syncCanvasGeometry())requestCanvasFit();window.ArtDot?.sync();let x=$('#display').getContext('2d');x.clearRect(0,0,engine.w,engine.h);if(room?.mode==='pixel')window.ArtDot.background(x);else if(document.getElementById('artopiaLayerGuide')?.hidden!==false){x.fillStyle='#fff';x.fillRect(0,0,engine.w,engine.h)}visibleLayers().forEach((l,i)=>{x.globalAlpha=prefs.opacities[i]/100;x.drawImage(l,0,0)});x.globalAlpha=1;$('#emptyHint').hidden=engine.ops.some(a=>a.kind!=='setting'&&!a.disabled)||engine.base.some(c=>c._nonempty)||!!room?.hasArt;renderOverlay()}
+function render(){if(!engine)return;if(syncCanvasGeometry())requestCanvasFit();window.ArtDot?.sync();let x=$('#display').getContext('2d');x.clearRect(0,0,engine.w,engine.h);if(room?.mode==='pixel')window.ArtDot.background(x);else if((!window.ArtLocalBackground?.active()&&document.getElementById('artopiaLayerGuide')?.hidden!==false)){x.fillStyle='#fff';x.fillRect(0,0,engine.w,engine.h)}visibleLayers().forEach((l,i)=>{x.globalAlpha=prefs.opacities[i]/100;x.drawImage(l,0,0)});x.globalAlpha=1;$('#emptyHint').hidden=engine.ops.some(a=>a.kind!=='setting'&&!a.disabled)||engine.base.some(c=>c._nonempty)||!!room?.hasArt;renderOverlay()}
 window.artopiaRepaintGuideCanvas=render;
 let selectionPreview=null,previewWork=null;
 function releaseSelectionPreview(){if(selectionPreview){for(const c of [selectionPreview.hole,selectionPreview.cut?.part,selectionPreview.photoUnder,selectionPreview.photoOver,...Object.values(selectionPreview.parts||{}).flatMap(p=>[p.hole,p.cut.part])])if(c)c.width=c.height=0;selectionPreview=null}}
@@ -6588,7 +6588,7 @@ function paintLiveComposite(ctx){
  // Compose only the occupied preview bounds, with normal layer order and erasing.
  const remote=drafts.map(a=>({a,ink:remotePenMask(a)})),boxes=remote.map(q=>q.ink.box);if(ink)boxes.push(ink.box);
  const left=Math.min(...boxes.map(b=>b.x)),top=Math.min(...boxes.map(b=>b.y)),right=Math.max(...boxes.map(b=>b.x+b.w)),bottom=Math.max(...boxes.map(b=>b.y+b.h)),w=right-left,h=bottom-top;
- ctx.save();ctx.globalAlpha=1;if(document.getElementById('artopiaLayerGuide')?.hidden===false)ctx.clearRect(left,top,w,h);else{ctx.fillStyle='white';ctx.fillRect(left,top,w,h)}
+ ctx.save();ctx.globalAlpha=1;if((window.ArtLocalBackground?.active()||document.getElementById('artopiaLayerGuide')?.hidden===false))ctx.clearRect(left,top,w,h);else{ctx.fillStyle='white';ctx.fillRect(left,top,w,h)}
  for(let i=0;i<3;i++){
   const peers=remote.filter(q=>q.a.layer===i);ctx.globalAlpha=prefs.opacities[i]/100;
   if(peers.length||(ink&&stroke.layer===i)){
@@ -6613,7 +6613,7 @@ function paintSelectionPreview(ctx){
    // These layers do not move with the photo. Build them once per image placement,
    // rather than compositing every static layer on every pointer movement.
    const under=E.make(engine.w,engine.h),ux=under.getContext('2d');
-   ux.fillStyle='#fff';ux.fillRect(0,0,engine.w,engine.h);
+   if(!window.ArtLocalBackground?.active()){ux.fillStyle='#fff';ux.fillRect(0,0,engine.w,engine.h);}
    for(let i=0;i<a.layer;i++){ux.globalAlpha=prefs.opacities[i]/100;ux.drawImage(layers[i],0,0)}
    const over=E.make(engine.w,engine.h),ox=over.getContext('2d');
    for(let i=a.layer+1;i<3;i++){ox.globalAlpha=prefs.opacities[i]/100;ox.drawImage(layers[i],0,0)}
@@ -6632,7 +6632,7 @@ function paintSelectionPreview(ctx){
   ctx.globalAlpha=1;
   ctx.drawImage(cache.photoOver,0,0);
  }else{
- if(document.getElementById('artopiaLayerGuide')?.hidden===false)ctx.clearRect(0,0,engine.w,engine.h);else{ctx.fillStyle='white';ctx.fillRect(0,0,engine.w,engine.h)}
+ if((window.ArtLocalBackground?.active()||document.getElementById('artopiaLayerGuide')?.hidden===false))ctx.clearRect(0,0,engine.w,engine.h);else{ctx.fillStyle='white';ctx.fillRect(0,0,engine.w,engine.h)}
  for(let i=0;i<3;i++){
   ctx.globalAlpha=prefs.opacities[i]/100;
   if(!indices.includes(i)||(a.mode!=='paste'&&E.identityTransform(a)))ctx.drawImage(layers[i],0,0);
@@ -6748,7 +6748,7 @@ function paintEffectPreview(ctx){
     cache.count=a.points.length;
     }
   }
-  ctx.save();ctx.globalAlpha=1;if(document.getElementById('artopiaLayerGuide')?.hidden===false)ctx.clearRect(0,0,engine.w,engine.h);else{ctx.fillStyle='white';ctx.fillRect(0,0,engine.w,engine.h)}
+  ctx.save();ctx.globalAlpha=1;if((window.ArtLocalBackground?.active()||document.getElementById('artopiaLayerGuide')?.hidden===false))ctx.clearRect(0,0,engine.w,engine.h);else{ctx.fillStyle='white';ctx.fillRect(0,0,engine.w,engine.h)}
   layers.forEach((layer,i)=>{ctx.globalAlpha=prefs.opacities[i]/100;ctx.drawImage(i===a.layer?cache.canvas:layer,0,0)});
   ctx.restore();
 }
@@ -29767,6 +29767,7 @@ window.ArtCreativeTools=(()=>{
  const button=$('#shapeTool');
  const controls=document.createElement('section');controls.id='creativeSettings';controls.hidden=true;controls.innerHTML='<label id="mosaicSetting">モザイクの粗さ <output id="mosaicValue">16 px</output><input id="mosaicSize" type="range" min="2" max="96" value="16"></label><label id="dotSetting">サイズ（ドット） <output id="dotValue">1 ドット</output><input id="dotSize" type="range" min="1" max="20" value="1"><small>1ドット＝8px。キャンバス左上を基準にマスへ吸着します。</small></label><div id="shapeSettings"><label>図形<select id="shapeKind"><option value="line">直線</option><option value="rect">四角</option><option value="ellipse">丸・楕円</option><option value="triangle">三角</option></select></label><label class="check"><input id="shapeFill" type="checkbox">中を塗る</label><p class="muted">ドラッグで配置。角の点で変形、辺の点で幅・高さ、内側をドラッグで移動。</p><div class="modal-actions"><button id="shapeApply" type="button" class="primary">図形を確定</button><button id="shapeCancel" type="button">取消</button></div></div>';
  document.querySelector('.tool-settings').append(controls);
+ const shapeActions=$('#shapeApply').parentElement;shapeActions.id='shapeActionBar';shapeActions.hidden=true;$('#transformBar').parentElement.append(shapeActions);
  const brushSelect=$('#penType');
  const dotPenOption=new Option('ドットペン','dot'),dotEraserOption=new Option('ドット消しゴム','dot-eraser');
  const basePenChange=brushSelect.onchange;
@@ -29801,7 +29802,7 @@ window.ArtCreativeTools=(()=>{
  function attach(t){canvas.width=t.w;canvas.height=t.h;canvas.hidden=false;if(room.mode==='animation'){t.canvas.parentNode.append(canvas);const r=t.canvas.getBoundingClientRect(),p=t.canvas.parentNode.getBoundingClientRect();canvas.style.left=(r.left-p.left)+'px';canvas.style.top=(r.top-p.top)+'px';canvas.style.width=r.width+'px';canvas.style.height=r.height+'px';}else{$('#canvasSurface').append(canvas);canvas.style.left=canvas.style.top='0px';canvas.style.width=t.w+'px';canvas.style.height=t.h+'px';}}
  function free(){for(const c of [patch,mask,source])if(c)c.width=c.height=0;patch=mask=source=null;}
  function cancel(){gesture=null;if(draft?.image)draft.image.width=draft.image.height=0;draft=null;free();canvas.hidden=true;canvas.width=canvas.height=1;syncButtons()}
- function syncButtons(){$('#shapeApply').disabled=!draft;$('#shapeCancel').disabled=!draft;}
+ function syncButtons(){$('#shapeApply').disabled=!draft;$('#shapeCancel').disabled=!draft;shapeActions.hidden=!draft||mode!=='shape';}
  function sync(){if(mode&&!(mode==='shape'&&prefs.tool==='pen'||mode==='mosaic'&&prefs.tool==='mosaic'||mode==='dot'&&prefs.tool==='pen'||mode==='dot-eraser'&&prefs.tool==='eraser')){cancel();mode=''}controls.hidden=!mode||mode==='mosaic';$('#mosaicSetting').hidden=true;$('#dotSetting').hidden=!['dot','dot-eraser'].includes(mode);$('#shapeSettings').hidden=mode!=='shape';button.classList.toggle('active',mode==='shape');if(mode==='shape')document.querySelector('[data-tool="pen"]').classList.remove('active');brushOptions();$('#sizeRange').closest('.art-size-setting').hidden=['dot','dot-eraser'].includes(mode);syncButtons();}
  for(const id of ['mosaicSize','dotSize'])$('#'+id).oninput=e=>{$('#'+(id==='dotSize'?'dotValue':'mosaicValue')).textContent=e.target.value+(id==='dotSize'?' ドット':' px')};
  $('#shapeKind').onchange=()=>cancel();$('#shapeFill').onchange=()=>paintDraft();$('#shapeCancel').onclick=cancel;
@@ -30693,12 +30694,58 @@ window.ArtLocalBlur=(()=>{
    mx.putImageData(im,x,y);j.mergeKey=key;
   }
   surface=j.merged||layers[a.layer];ctx.save();ctx.globalAlpha=1;
-  if(document.getElementById('artopiaLayerGuide')?.hidden===false)ctx.clearRect(0,0,engine.w,engine.h);else{ctx.fillStyle='white';ctx.fillRect(0,0,engine.w,engine.h);}
+  if((window.ArtLocalBackground?.active()||document.getElementById('artopiaLayerGuide')?.hidden===false))ctx.clearRect(0,0,engine.w,engine.h);else{ctx.fillStyle='white';ctx.fillRect(0,0,engine.w,engine.h);}
   layers.forEach((l,i)=>{ctx.globalAlpha=prefs.opacities[i]/100;ctx.drawImage(i===a.layer?surface:l,0,0)});ctx.restore();return true;
  }
  function finish(a){if(Number.isFinite(a._artsStarted))a.artsDuration=Math.max(16,performance.now()-a._artsStarted);const j=job?.a===a?job:start(a);if(!j)return false;feed(j);j.finishing=true;blocked=true;j.worker.postMessage({type:'finish'});setTimeout(()=>{if(job===j&&j.finishing)toast('ぼかしを仕上げています…');},350);return true;}
  function cancelIfDetached(){if(job&&!job.finishing&&stroke!==job.a)dispose(job);}
  return{paint,finish,cancelIfDetached,busy:()=>blocked,paintPending:ctx=>job?.finishing?paint(ctx,job.a):false};
+})();
+
+</script>
+<style>#toolButtons,.toolbox{overflow-anchor:none}</style>
+<script>
+// Preserve the tapped tool's viewport position when its settings change height.
+(()=>{
+ const list=document.getElementById('toolButtons');if(!list)return;
+ let press=null,pending=0;
+ const containers=button=>{const out=[];for(let p=button.parentElement;p;p=p.parentElement)if(p.scrollHeight>p.clientHeight||p===list||p.classList.contains('toolbox'))out.push({node:p,top:p.scrollTop,left:p.scrollLeft});return out;};
+ function cancel(){press=null;if(pending)cancelAnimationFrame(pending);pending=0;}
+ list.addEventListener('pointerdown',e=>{cancel();const button=e.target.closest('button[data-tool]');if(!button||e.button!==0)return;press={button,id:e.pointerId,x:e.clientX,y:e.clientY,top:button.getBoundingClientRect().top,scroll:containers(button)};},true);
+ document.addEventListener('pointermove',e=>{if(press&&press.id===e.pointerId&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>8)cancel();},true);
+ document.addEventListener('pointercancel',cancel,true);
+ list.addEventListener('wheel',cancel,{passive:true});
+ list.addEventListener('click',e=>{
+  const button=e.target.closest('button[data-tool]');if(!button)return;
+  if(button.classList.contains('sort-placeholder')){cancel();return;}
+  const state=press?.button===button?press:{button,top:button.getBoundingClientRect().top,scroll:containers(button)};press=null;
+  // Wait only for this click's synchronous layout updates, never lock later scrolling.
+  pending=requestAnimationFrame(()=>{
+   pending=0;if(!button.isConnected||document.querySelector('dialog[open]'))return;
+   for(const {node,top,left}of state.scroll){node.scrollTop=top;node.scrollLeft=left;}
+   const delta=button.getBoundingClientRect().top-state.top;
+   const scroller=state.scroll.find(({node})=>node.scrollHeight>node.clientHeight);
+   if(scroller&&Math.abs(delta)>.5)scroller.node.scrollTop+=delta;
+  });
+ },true);
+ window.addEventListener('blur',cancel);
+})();
+
+</script>
+<style>
+#shapeActionBar{position:absolute;bottom:40px;left:50%;transform:translateX(-50%);z-index:100;display:flex;gap:8px;justify-content:center;width:max-content;max-width:calc(100% - 24px);padding:10px;background:#fffffff2;border:1px solid #d8e5e6;border-radius:12px;box-shadow:0 4px 16px #263b4926;pointer-events:auto}
+#shapeActionBar[hidden]{display:none!important}
+#shapeActionBar button{min-height:40px;touch-action:manipulation}
+</style><script>
+(()=>{
+ const root=document.getElementById('layerDetailsContent'),surface=document.getElementById('canvasSurface');if(!root||!surface)return;
+ let config={mode:'white',color:'#ffffff'};try{const saved=JSON.parse(localStorage.getItem('artopia-local-background')||'null');if(saved&&['white','checker','color'].includes(saved.mode)&&/^#[0-9a-f]{6}$/i.test(saved.color))config=saved;}catch{}
+ const box=document.createElement('div');box.className='layer-guide-settings';box.innerHTML='<label>自分だけの背景<select id="localBackgroundMode"><option value="white">白</option><option value="checker">透過チェック柄</option><option value="color">指定した色</option></select></label><label id="localBackgroundColorLabel">背景色<input id="localBackgroundColor" type="color"></label><small>自分の画面だけに表示します。作品・保存画像や他の人の画面には反映されません。</small>';root.append(box);
+ const mode=box.querySelector('select'),color=box.querySelector('input'),label=box.querySelector('#localBackgroundColorLabel');mode.value=config.mode;color.value=config.color;
+ function apply(){if(typeof releaseSelectionPreview==='function')releaseSelectionPreview();surface.style.backgroundColor=config.mode==='color'?config.color:'#ffffff';surface.style.backgroundImage=config.mode==='checker'?'conic-gradient(#d9dee4 25%,#fff 0 50%,#d9dee4 0 75%,#fff 0)':'none';surface.style.backgroundSize='24px 24px';label.hidden=config.mode!=='color';if(typeof render==='function'&&engine)render();}
+ window.ArtLocalBackground={active:()=>config.mode!=='white'};
+ function update(){config={mode:mode.value,color:color.value};try{localStorage.setItem('artopia-local-background',JSON.stringify(config))}catch{}apply();}
+ mode.onchange=update;color.oninput=update;apply();
 })();
 
 </script>
