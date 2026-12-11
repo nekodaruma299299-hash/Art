@@ -12,6 +12,32 @@ Sitesの公開版には変更を加えていません。
 -->
 <!-- ARTCHemist mobile layout integration: 2026-11-19. Phone layout selectors verified against index(20261118-233446).html; game rules and all other functionality remain from Artchemist_armor_crafting_adjusted.html. -->
 <head><meta charset="utf-8">
+<script>
+// Recovery uses a narrowly scoped RTDB mailbox, never a public token list.
+window.ArtAccountRecovery=(()=>{
+ const enabled=true; // FREE_RECOVERY_SWITCH
+ async function run(auth){
+  if(!enabled)return auth.currentUser;
+  const user=auth.currentUser, db=auth.app.database();
+  const claims=(await user.getIdTokenResult()).claims;
+  if(claims.artRecoverySource && claims.artRecoveryIncident){
+   try{await db.ref('_artopiaRecoveryFree/acks/'+claims.artRecoverySource).set({incidentId:claims.artRecoveryIncident,targetUid:user.uid});}catch(e){console.warn('復旧確認は運営に連絡してください');}
+   return user;
+  }
+  const ref=db.ref('_artopiaRecoveryFree/inbox/'+user.uid);
+  let message;
+  try{message=(await ref.once('value')).val();}catch(e){if(/permission.denied/i.test(e.code||e.message))return user;throw e;}
+  if(!message||message.expiresAt<=Date.now())return user;
+  if(typeof message.token!=='string'||typeof message.targetUid!=='string')throw Error('復旧情報が不正です');
+  const result=await auth.signInWithCustomToken(message.token);
+  if(result.user.uid!==message.targetUid)throw Error('復旧先が一致しません');
+  try{await db.ref('_artopiaRecoveryFree/acks/'+user.uid).set({incidentId:message.incidentId,targetUid:result.user.uid});}catch(e){console.warn('復旧確認は運営に連絡してください');}
+  return result.user;
+ }
+ return {run};
+})();
+
+</script>
 <script id="artopia-image-picker-compat">
 /* Native file pickers differ across iOS Safari, Chromium and ChromeOS. */
 window.artopiaOpenImagePicker=function(input){
@@ -25913,7 +25939,10 @@ window.artHistoryPages=function(base,size,field,changed,failed){
       if (!window.firebase?.database) await loadScript('firebase-database-compat.js');
       const app=window.firebase.apps.find(a=>a.name==='artopia-public') || window.firebase.initializeApp(CONFIG,'artopia-public');
       const auth=app.auth();
-      const login=auth.currentUser || (await auth.signInAnonymously()).user;
+      // Wait for persisted auth to settle; never replace a slow restoration with a guest.
+      await new Promise((resolve,reject)=>{let off=()=>{};const timer=setTimeout(()=>{off();reject(Error('ログイン情報の復元がタイムアウトしました。サイトデータを消さずに再試行してください。'));},15000);off=auth.onAuthStateChanged(()=>{clearTimeout(timer);off();resolve();},e=>{clearTimeout(timer);off();reject(e);});});
+      let login=auth.currentUser || (await auth.signInAnonymously()).user;
+      if(login&&window.ArtAccountRecovery)login=await window.ArtAccountRecovery.run(auth);
       if(!login) throw new Error('Firebase匿名認証を利用できません。Authenticationの「匿名」を有効にしてください。');
       user=login;
       database=app.database();
