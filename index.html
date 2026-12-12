@@ -6241,7 +6241,7 @@ async function handoffHost(targetId=null,stayInRoom=false){if(!room||room.ended)
  const target=targetId||(preferredHandoffPeer!==localId&&connections.get(preferredHandoffPeer)?.open&&!members.get(preferredHandoffPeer)?.spectator?preferredHandoffPeer:null)||[...members.keys()].find(id=>id!==localId&&connections.get(id)?.open&&!members.get(id)?.spectator)||[...members.keys()].find(id=>id!==localId&&connections.get(id)?.open);
  if(!target){broadcast({type:'closing'});return}
  if(migrationOut)throw Error('部屋主を引き継いでいます。');
- await waitHandoff(()=>!checkpointBusy);clearInputState(true);cancelSelection();const gameBackup=window.ArtGame?.enabled()?structuredClone(window.ArtGame.exportHost()):null;const state=migrationOut={id:uid(),target,stayInRoom,flushed:new Set(),joined:new Set(),ready:false,sealed:false};const guests=[...connections.keys()].filter(id=>members.has(id)&&connections.get(id).open);for(const [id] of viewers){sendWire(connections.get(id),{type:'closing'});setTimeout(()=>connections.get(id)?.close(),200)}viewers.clear();viewerRoster=[];viewerCount=0;
+ await waitHandoff(()=>!checkpointBusy);clearInputState(true);cancelSelection();const gameBackup=window.ArtGame?.enabled()?structuredClone(window.ArtGame.exportHost()):null;const state=migrationOut={id:uid(),target,targetPeer:connections.get(target).peer,stayInRoom,flushed:new Set(),joined:new Set(),ready:false,sealed:false};const guests=[...connections.keys()].filter(id=>members.has(id)&&connections.get(id).open);for(const [id] of viewers){sendWire(connections.get(id),{type:'closing'});setTimeout(()=>connections.get(id)?.close(),200)}viewers.clear();viewerRoster=[];viewerCount=0;
  if(stayInRoom)resumeKeys.set(localId,resumeKey);broadcast({type:'handoffFreeze',migrationId:state.id,target});connected=false;renderControls();$('#connectionState').textContent='部屋主を引き継いでいます…';
  try{
   await waitHandoff(()=>state.flushed.has(target)&&guests.every(id=>state.flushed.has(id)||!connections.get(id)?.open));
@@ -6254,7 +6254,9 @@ async function handoffHost(targetId=null,stayInRoom=false){if(!room||room.ended)
   sendWire(connections.get(target),{type:'handoffPrepare',migrationId:state.id,target,room,gameArchive:window.ArtGame?.exportHost(),approvedRoomKeys:[...approvedRoomKeys.entries()],resumeKeys:[...resumeKeys.entries()],engine:window.ArtGame?.enabled()?window.ArtGame.blankSnapshot():engine.snapshot(),waitingCanvas:window.ArtSessionUI?.exportLobby?.()||null,members:[...members.values()].filter(m=>stayInRoom||m.peerId!==localId),sharedPalette,chat:state.chatPages?[]:publicChat,chatCount:state.chatPages?publicChat.length:null});
   await waitHandoff(()=>state.ready);try{await window.ArtSocial?.transferRoomThreadOwner?.(room,members.get(target)?.profile?.socialUid)}catch(e){console.warn('[Artopia] 部屋履歴の管理権引き継ぎ',e?.message||e)}roomEvent(profile.name+(stayInRoom?' さんが部屋主を譲渡しました':' さんが退出しました（部屋主を引き継ぎ）'));
  }catch(e){if(!room||room.ended)return;broadcast({type:'handoffCancel',migrationId:state.id,members:[...members.values()]});migrationOut=null;connected=true;if(gameBackup){window.ArtGame.importHost(gameBackup);window.ArtGame.promoted()}renderControls();$('#connectionState').textContent='部屋主として接続中';throw e}
- void forgetHostedSession();broadcast({type:'handoffSwitch',migrationId:state.id,target});
+ // The member ID survives reconnects. Dial the current transport instead.
+ const targetPeer=state.targetPeer;
+ void forgetHostedSession();broadcast({type:'handoffSwitch',migrationId:state.id,target,targetPeer});
  // A prepared successor owns the complete state. Other peers can retry joining it.
  try{await waitHandoff(()=>state.joined.has(target)&&guests.every(id=>state.joined.has(id)||!connections.get(id)?.open),15000)}catch{toast('部屋主を引き継ぎました。一部の参加者は再接続中です。')}
  if(stayInRoom){
@@ -6274,7 +6276,7 @@ async function handoffHost(targetId=null,stayInRoom=false){if(!room||room.ended)
   try{formerPeer?.destroy()}catch{}
   peer=null;
   $('#connectionState').textContent='新しい部屋主へ接続中…';
-  const stateIn={id:state.id,target,old:null};migrationIn=stateIn;
+  const stateIn={id:state.id,target,targetPeer,old:null};migrationIn=stateIn;
   try{peer=await newPeer();if(migrationIn!==stateIn){peer?.destroy();return}connectHandoff(stateIn,sessionToken)}
   catch(e){migrationIn=null;toast('譲渡は完了しました。再入室してください。');$('#connectionState').textContent='新しい部屋主への再接続が必要です';}
  }
@@ -6286,9 +6288,10 @@ async function claimRoomAlias(token,attempt=0){
  const claim={token,room,peer};aliasClaim=claim;
  const live=()=>token===sessionToken&&room===claim.room&&!room.ended&&peer===claim.peer&&!peer.destroyed&&isHost;
  try{const id=await roomPeerId(room.code);if(!live()||peer.id===id)return;const p=await newPeer(id);if(!live()||aliasPeer){p.destroy();return}aliasPeer=p;
-  p.on('connection',c=>{c.on('data',m=>decodeWire(c,m,q=>{if(q.type==='hello'&&live())sendWire(c,{type:'redirect',target:peer.id})}));c.on('error',()=>{})});
+  // Both endpoints belong to this host. Keep the first data channel.
+  p.on('connection',c=>{if(aliasPeer===p&&isHost&&token===sessionToken)attachGuest(c);else c.close()});
   p.on('close',()=>{if(aliasPeer!==p)return;aliasPeer=null;if(live())aliasTimer=setTimeout(()=>claimRoomAlias(token),1000)});
- }catch{if(live())aliasTimer=setTimeout(()=>claimRoomAlias(token,attempt+1),Math.min(5000,1000+attempt*250))}finally{if(aliasClaim===claim)aliasClaim=null}
+ }catch{if(live())aliasTimer=setTimeout(()=>claimRoomAlias(token,attempt+1),Math.min(5000,450+attempt*150))}finally{if(aliasClaim===claim)aliasClaim=null}
 }
 function endRoomConnection(){
  if(!room)return;room.ended=true;connected=false;sessionToken++;
@@ -6316,15 +6319,15 @@ async function handleHandoff(m){
  }
  if(m.type==='handoffSwitch'){
   if(state.target===localId){
-   if(!state.prepared)return;sessionToken++;isHost=true;connected=true;hostConn=null;const self=members.get(localId);if(self)self.spectator=false;connections.clear();peer.on('connection',attachGuest);migrationIn=null;window.ArtGame?.promoted();window.ArtPublicRooms?.hostPromoted();renderMembers();updateInlineComment();render();renderControls();$('#connectionState').textContent='部屋主として接続中';sendWire(state.old,{type:'handoffJoined',migrationId:state.id});aliasTimer=setTimeout(()=>claimRoomAlias(sessionToken),1000);roomEvent(profile.name+' さんが新しい部屋主になりました。',true);
+   if(!state.prepared)return;sessionToken++;isHost=true;connected=true;hostConn=null;const self=members.get(localId);if(self)self.spectator=false;connections.clear();peer.on('connection',attachGuest);migrationIn=null;window.ArtGame?.promoted();window.ArtPublicRooms?.hostPromoted();renderMembers();updateInlineComment();render();renderControls();$('#connectionState').textContent='部屋主として接続中';sendWire(state.old,{type:'handoffJoined',migrationId:state.id});void claimRoomAlias(sessionToken);roomEvent(profile.name+' さんが新しい部屋主になりました。',true);
    void window.ArtSocial?.ensureRoomThread?.(room).catch(e=>console.warn('[Artopia] 引き継ぎ後の部屋履歴',e?.message||e));
    toast('部屋主を引き継ぎました');
-  }else{sessionToken++;connectHandoff(state,sessionToken)}
+  }else{state.targetPeer=m.targetPeer||state.target;sessionToken++;connectHandoff(state,sessionToken)}
  }
 }
 function connectHandoff(state,token,attempt=0){
  if(token!==sessionToken||migrationIn!==state||!peer||!room||room.ended)return;
- const c=peer.connect(state.target,{reliable:true,serialization:'json'});let done=false,retrying=false;const retry=()=>{if(retrying||done||token!==sessionToken)return;retrying=true;clearTimeout(timer);c.close();if(attempt<7)setTimeout(()=>connectHandoff(state,token,attempt+1),1000);else{$('#connectionState').textContent='引き継ぎ先と接続できません・保存できます';toast('絵を保存して、合言葉から入り直してください。')}};const timer=setTimeout(retry,8000);
+ const c=peer.connect(state.targetPeer||state.target,{reliable:true,serialization:'json'});let done=false,retrying=false;const retry=()=>{if(retrying||done||token!==sessionToken)return;retrying=true;clearTimeout(timer);c.close();if(attempt<7)setTimeout(()=>connectHandoff(state,token,attempt+1),1000);else{$('#connectionState').textContent='引き継ぎ先と接続できません・保存できます';toast('絵を保存して、合言葉から入り直してください。')}};const timer=setTimeout(retry,8000);
  c.on('open',async()=>{
    try{await Promise.race([window.ArtSocial?.registerRoomIdentity?.(c.peer===localId?localId:peer?.id||localId)||Promise.resolve(),new Promise(r=>setTimeout(r,3500))]);}catch{}
    sendWire(c,{type:'hello',drawingProtocol:18,resumeKey,profile:validProfile(profile),spectator:members.get(localId)?.spectator||false});
@@ -7507,14 +7510,26 @@ async function restoreHostedSession(record){
  }catch(e){if(token===sessionToken)resetSession();else next.destroy();throw e}
 }
 async function joinRoom(code,spectator){
+ const started=Date.now();let sawSwitch=false;
+ for(let attempt=0;;attempt++){
  const operation=joinRoomDirect(code,spectator),token=sessionToken;
  try{return await operation}catch(error){
   if(token!==sessionToken)throw error;
+  const switching=error?.message==='部屋主を引き継いでいます。少し待って入室してください。';
+  if(switching)sawSwitch=true;
+  const transient=error?.type==='peer-unavailable'||error?.message==='接続が閉じられました。';
+  if(!room&&(switching||transient)&&Date.now()-started<22000&&(sawSwitch||attempt<4)){
+   if(switching&&attempt===0)toast('部屋主の交代が終わるまで自動で再接続します。');
+   await pauseHandoff(switching?1500:600+attempt*300);
+   if(token!==sessionToken)throw error;
+   continue;
+  }
   if(!['peer-unavailable','network','server-error','socket-error'].includes(error?.type)&&!/接続できません|接続が閉じ|タイムアウト/.test(error?.message||''))throw error;
   const record=await db('recovery','readonly',s=>s.get(hostCheckpointKey())).catch(()=>null);
   if(token!==sessionToken)throw error;
   if(!record||record.ownerKey!==resumeKey||record.room?.code!==code||record.room.ended||Date.now()-record.at>12*60*60*1000)throw error;
   try{return await restoreHostedSession(record)}catch(e){if(e?.type==='unavailable-id')throw Error('元の部屋主の接続がまだ残っています。少し待ってから再入室してください。');throw e}
+ }
  }
 }
 setInterval(()=>{if(!document.hidden){void repairHostSignaling();if(aliasPeer?.destroyed)aliasPeer=null;if(isHost&&!aliasPeer)void claimRoomAlias(sessionToken)}},5000);
