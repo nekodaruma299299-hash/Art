@@ -31857,7 +31857,8 @@ window.ArtDrawSound=(()=>{
   const tr=toolbox.getBoundingClientRect(),vr=chatView.getBoundingClientRect(),pr=panel.getBoundingClientRect();
   const left=tr.width>0&&tr.right<=vr.left+2&&right-tr.right>=300?Math.max(x,Math.ceil(tr.right)):x;
   const typing=document.activeElement===input;
-  const keyboard=typing&&(h<innerHeight-2||y>0||bounds.height>h+60);
+  const kb=typing&&navigator.virtualKeyboard?.boundingRect;
+  const keyboard=typing&&(h<innerHeight-2||y>0||bounds.height>h+2||kb?.height>0);
   // Decide from the entire available height, not the height left after reserving the footer.
   const usable=bottom-workspace.getBoundingClientRect().top;
   const side=!wide&&!keyboard&&pr.height>=190&&pr.width>=140&&pr.left>=x-1&&pr.right<=right+1&&usable>=270&&pr.top>=y-1;
@@ -31876,8 +31877,17 @@ window.ArtDrawSound=(()=>{
   slot.hidden=!side;foot.hidden=side||gridFooter;
   setPx(side?slot:foot,'--chat-reserve',dh);
   const panelBottom=side?panel.getBoundingClientRect().bottom:bottom;
-  const top=Math.max(Math.ceil(y),Math.floor(Math.min(bottom,panelBottom)-dh));
-  setPx(dock,'--chat-y',Math.floor(top-bounds.top));
+  let edge=Math.min(bottom,panelBottom);
+  if(kb?.height>0&&kb.top>y&&kb.left<right&&kb.right>left)edge=Math.min(edge,kb.top);
+  const top=Math.max(Math.ceil(y),Math.floor(edge-dh-(keyboard?8:0)));
+  // Use the actual painted position during text entry. The browser may pan
+  // the focused element separately from the studio during keyboard animation.
+  let localY=top-bounds.top;
+  if(typing){
+   const previous=parseFloat(dock.style.getPropertyValue('--chat-y'));
+   if(Number.isFinite(previous))localY=previous+top-dock.getBoundingClientRect().top;
+  }
+  setPx(dock,'--chat-y',Math.floor(localY+0.001));
   const resizePanel=!side&&(keyboard||top+dh<bounds.bottom-2);
   panel.classList.toggle('art-keyboard-chat',resizePanel);
   if(resizePanel)setPx(panel,'--art-chat-panel-height',Math.max(0,top-pr.top));
@@ -31887,7 +31897,21 @@ window.ArtDrawSound=(()=>{
  function queueDock(){if(!pending)pending=requestAnimationFrame(()=>{pending=0;keyboardDock()})}
  for(const type of ['resize','scroll']){window.visualViewport?.addEventListener(type,queueDock);window.addEventListener(type,queueDock,{passive:true})}
  window.addEventListener('pageshow',queueDock);window.addEventListener('orientationchange',queueDock);
- input.addEventListener('focus',queueDock);input.addEventListener('blur',queueDock);
+ // Some keyboard transitions finish after the last viewport event.
+ let settleTimers=[];
+ function settleComposer(){
+  settleTimers.forEach(clearTimeout);
+  queueDock();
+  settleTimers=[70,180,350,600,950].map(ms=>setTimeout(queueDock,ms));
+ }
+ input.addEventListener('focus',settleComposer);
+ input.addEventListener('blur',settleComposer);
+ input.addEventListener('input',queueDock);
+ input.addEventListener('compositionend',queueDock);
+ studio.addEventListener('scroll',queueDock,{passive:true});
+ window.visualViewport?.addEventListener('scrollend',queueDock);
+ navigator.virtualKeyboard?.addEventListener('geometrychange',queueDock);
+ window.addEventListener('orientationchange',()=>{if(document.activeElement===input)settleComposer()});
  studio.addEventListener('art-chat-visibility',keyboardDock);
  const resizeDock=new ResizeObserver(queueDock);
  for(const el of [studio,workspace,toolbox,panel,dock])resizeDock.observe(el);
@@ -32680,6 +32704,7 @@ window.ArtVoice=(()=>{
  margin:0!important;padding:4px max(6px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left))!important;
  box-sizing:border-box!important;z-index:200;background:#fff;
 }
+#studio#studio>#artChatDock:focus-within:not([hidden]){position:absolute!important}
 #studio#studio>#artChatDock.chat-side:not([hidden]){padding:4px 5px max(5px,env(safe-area-inset-bottom))!important}
 #studio #artChatDock #inlineChatForm{
  grid-template-columns:minmax(0,1fr) 48px 46px 36px!important;grid-template-rows:38px!important;
