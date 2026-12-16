@@ -1977,7 +1977,7 @@ body.art-cursor-custom :is(#home,#studio) :is(input[type="text"],input[type="sea
  bottom:auto!important;width:100%!important;
  height:var(--artopia-studio-stable-height,100vh)!important;
  max-height:none!important;overflow:hidden!important;
- transform:translate3d(0,var(--artopia-viewport-offset-y,0px),0)!important;
+ transform:translate3d(0,var(--chat-pan-y,var(--artopia-viewport-offset-y,0px)),0)!important;
 }
 #studio:not([hidden])>.workspace{flex:1 1 auto!important;min-height:0!important;max-height:100%!important;}
 #studio:not([hidden]) #viewport{min-height:0;}
@@ -31844,24 +31844,33 @@ window.ArtDrawSound=(()=>{
  function keyboardDock(){
   const closed=studio.hidden||studio.classList.contains('chat-collapsed');
   dock.hidden=closed;
+  const typing=!closed&&document.activeElement===input;
+  studio.classList.toggle('chat-typing',typing);
+  if(!typing&&studio.style.getPropertyValue('--chat-pan-y'))studio.style.removeProperty('--chat-pan-y');
   if(closed){
    slot.hidden=foot.hidden=true;
    for(const name of ['chat-composer-wide','art-chat-sidebar','chat-grid-footer'])studio.classList.toggle(name,false);
-   panel.classList.toggle('art-keyboard-chat',false);
-   panel.style.removeProperty('--art-chat-panel-height');
+
    return;
   }
   const v=window.visualViewport;
-  const x=v?.offsetLeft||0,y=v?.offsetTop||0,w=v?.width||innerWidth,h=v?.height||innerHeight;
-  const bounds=studio.getBoundingClientRect(),bottom=Math.floor(Math.min(y+h,bounds.bottom)),right=Math.floor(x+w);
+  const x=v?.offsetLeft||0,w=v?.width||innerWidth,h=v?.height||innerHeight;
+  const full=studio.clientHeight, right=Math.floor(x+w);
+  if(full<1||h<1)return;
+  // Offset is absolute in layout coordinates. Never feed a previous correction
+  // back into the next frame, even during Safari keyboard animations.
+  const y=Math.max(0,Math.min(v?.offsetTop||0,Math.max(0,full-h)));
+  const follow=typing&&Math.abs((v?.scale||1)-1)<.05;
+  if(follow)setPx(studio,'--chat-pan-y',y);
+  else if(studio.style.getPropertyValue('--chat-pan-y'))studio.style.removeProperty('--chat-pan-y');
+  const origin=follow?y:studio.getBoundingClientRect().top;
   const tr=toolbox.getBoundingClientRect(),vr=chatView.getBoundingClientRect(),pr=panel.getBoundingClientRect();
   const left=tr.width>0&&tr.right<=vr.left+2&&right-tr.right>=300?Math.max(x,Math.ceil(tr.right)):x;
-  const typing=document.activeElement===input;
   const kb=typing&&navigator.virtualKeyboard?.boundingRect;
-  const keyboard=typing&&(h<innerHeight-2||y>0||bounds.height>h+2||kb?.height>0);
-  // Decide from the entire available height, not the height left after reserving the footer.
-  const usable=bottom-workspace.getBoundingClientRect().top;
-  const side=!wide&&!keyboard&&pr.height>=190&&pr.width>=140&&pr.left>=x-1&&pr.right<=right+1&&usable>=270&&pr.top>=y-1;
+  const keyboard=typing&&(full>h+2||y>0||kb?.height>0);
+  // Keep the canvas grid and sidebar independent of the keyboard.
+  const usable=full-(workspace.getBoundingClientRect().top-studio.getBoundingClientRect().top);
+  const side=!wide&&pr.height>=190&&pr.width>=140&&pr.left>=x-1&&pr.right<=right+1&&usable>=270;
   const width=side?Math.floor(pr.width):right-Math.ceil(left);
   studio.classList.toggle('chat-composer-wide',!side);
   studio.classList.toggle('art-chat-sidebar',left>x);
@@ -31876,22 +31885,13 @@ window.ArtDrawSound=(()=>{
   studio.classList.toggle('chat-grid-footer',gridFooter);
   slot.hidden=!side;foot.hidden=side||gridFooter;
   setPx(side?slot:foot,'--chat-reserve',dh);
-  const panelBottom=side?panel.getBoundingClientRect().bottom:bottom;
-  let edge=Math.min(bottom,panelBottom);
-  if(kb?.height>0&&kb.top>y&&kb.left<right&&kb.right>left)edge=Math.min(edge,kb.top);
-  const top=Math.max(Math.ceil(y),Math.floor(edge-dh-(keyboard?8:0)));
-  // Use the actual painted position during text entry. The browser may pan
-  // the focused element separately from the studio during keyboard animation.
-  let localY=top-bounds.top;
-  if(typing){
-   const previous=parseFloat(dock.style.getPropertyValue('--chat-y'));
-   if(Number.isFinite(previous))localY=previous+top-dock.getBoundingClientRect().top;
-  }
-  setPx(dock,'--chat-y',Math.floor(localY+0.001));
-  const resizePanel=!side&&(keyboard||top+dh<bounds.bottom-2);
-  panel.classList.toggle('art-keyboard-chat',resizePanel);
-  if(resizePanel)setPx(panel,'--art-chat-panel-height',Math.max(0,top-pr.top));
-  else panel.style.removeProperty('--art-chat-panel-height');
+  const bottom=side?panel.getBoundingClientRect().bottom-studio.getBoundingClientRect().top:full;
+  const visibleTop=Math.max(0,y-origin);
+  let edge=Math.min(full,visibleTop+h);
+  if(kb?.height>0&&kb.top>y&&kb.left<right&&kb.right>left)edge=Math.min(edge,kb.top-origin);
+  const maxY=Math.max(0,full-dh);
+  const target=Math.min(bottom,edge-(keyboard?8:0))-dh;
+  setPx(dock,'--chat-y',Math.floor(Math.min(maxY,Math.max(visibleTop,target))));
  }
  let pending=0;
  function queueDock(){if(!pending)pending=requestAnimationFrame(()=>{pending=0;keyboardDock()})}
@@ -31906,7 +31906,7 @@ window.ArtDrawSound=(()=>{
  }
  input.addEventListener('focus',settleComposer);
  input.addEventListener('blur',settleComposer);
- input.addEventListener('input',queueDock);
+
  input.addEventListener('compositionend',queueDock);
  studio.addEventListener('scroll',queueDock,{passive:true});
  window.visualViewport?.addEventListener('scrollend',queueDock);
@@ -32026,7 +32026,6 @@ window.ArtDrawSound=(()=>{
 #studio #artChatDock #inlineChatForm button{font-size:13px!important;line-height:20px!important}
 #studio #artChatDock #artChatExpand{font-size:22px!important}
 #studio #recentComment{scroll-padding-bottom:12px!important;padding-bottom:12px!important;box-sizing:border-box!important}
-#studio #memberPanel.art-keyboard-chat{max-height:var(--art-chat-panel-height)!important;height:var(--art-chat-panel-height)!important;align-self:start!important}
 #studio.art-tool-icons button[data-tool]>span{display:none}
 #studio.art-tool-icons #toolButtons>button[data-tool]{justify-content:center;text-align:center}
 .art-operation-settings{display:grid;gap:10px;max-width:560px}
@@ -32704,7 +32703,8 @@ window.ArtVoice=(()=>{
  margin:0!important;padding:4px max(6px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left))!important;
  box-sizing:border-box!important;z-index:200;background:#fff;
 }
-#studio#studio>#artChatDock:focus-within:not([hidden]){position:absolute!important}
+#studio:not([hidden]).chat-typing{overflow:clip!important}
+#studio.chat-typing #artChatDock #inlineChatInput{font-size:16px!important}
 #studio#studio>#artChatDock.chat-side:not([hidden]){padding:4px 5px max(5px,env(safe-area-inset-bottom))!important}
 #studio #artChatDock #inlineChatForm{
  grid-template-columns:minmax(0,1fr) 48px 46px 36px!important;grid-template-rows:38px!important;
@@ -32719,7 +32719,6 @@ window.ArtVoice=(()=>{
 #studio #artChatDock.chat-stacked #inlineChatForm #artChatExpand{grid-area:2/3!important}
 #studio #artChatDock.chat-stacked #inlineChatForm button{height:36px!important;font-size:12px!important}
 #studio #artChatDock.chat-stacked #inlineChatForm #artChatExpand{font-size:22px!important}
-#studio:not(.chat-collapsed)>.workspace>#memberPanel.art-keyboard-chat{max-height:var(--art-chat-panel-height)!important}
 </style>
 
 <style id="artopia-warehouse-css">
