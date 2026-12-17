@@ -31786,6 +31786,21 @@ dialog.ops190 .roleChoices190 img{flex:none}
 dialog.ops190 .roleChoices190 button[aria-pressed=true]{background:#edf8ff;border-color:#247ab5;box-shadow:inset 0 0 0 1px #247ab5}
 dialog.ops190 .rolePick190{background:#f0f7fc;padding:12px;border-radius:14px;color:#163b58}
 dialog.ops190 .rolePick190 strong{margin-left:8px}
+</style><style>dialog.titleDelivery190{box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(418px,92vw);max-height:88vh;max-height:88dvh;border:none;padding:0;background:white;color:#193954;border-radius:24px;box-shadow:0 22px 76px #09223e50;text-align:left;overflow:auto;overscroll-behavior:contain;line-height:1.5}
+.titleDelivery190::backdrop{background:rgba(11,30,52,.54)}
+.titleDelivery190 .deliveryTop{padding:22px 20px 14px;text-align:center;background:linear-gradient(165deg,#e2f8f6,#f4f9ff)}
+.titleDelivery190 small{font-size:12px;font-weight:700;color:#106b70}
+.titleDelivery190 h2{margin:6px 0;font-size:clamp(18px,4.8vw,22px);line-height:1.4;color:#143753}
+.titleDelivery190 .deliveryList{padding:0 20px}
+.titleDelivery190 .deliveryItem{display:flex;align-items:center;gap:14px;padding:17px 0;border-bottom:1px solid #e1ebf1;overflow-wrap:anywhere}
+.titleDelivery190 .deliveryItem img{width:60px!important;height:60px!important;flex:none}
+.titleDelivery190 strong{display:block;font-size:20px;color:#163954}
+.titleDelivery190 p{margin:4px 0;font-size:14px;color:#41596b;font-weight:500}
+.titleDelivery190 .deliveryFoot{padding:10px 20px 18px;background:#fff}
+.titleDelivery190 .deliveryFoot>div{display:flex;gap:8px;margin-top:15px;flex-wrap:wrap}
+.titleDelivery190 button{border:0;border-radius:14px;min-height:46px;padding:10px 12px;font-size:15px;font-weight:bold;background:#edf3f6;color:#354e64;flex:1 0 auto}
+.titleDelivery190 button.primary{flex-grow:2;background:#106c78;color:#fff}
+@media(min-height:550px){.titleDelivery190 .deliveryFoot{position:sticky;bottom:0}}
 </style><script>window.ArtOps190=(()=>{
  const path='artopia_ops_v1/',stamp={'.sv':'timestamp'};
  const text={sexual:'性的な表現',violence:'暴力・流血',abuse:'嫌がらせ',rights:'権利の侵害',other:'その他'};
@@ -32218,9 +32233,9 @@ dialog.ops190 .rolePick190 strong{margin-left:8px}
    my.append(tag('small','認証UID　'+s.uid));await badgeList(my,s,s.uid);
    button(settings,'年齢の確認',()=>age(s));button(settings,'問い合わせ',()=>send(s,'inbox'));button(settings,'管理人を通報',()=>send(s,'abuse',ask('対象の管理人UID')));
    button(settings,'バッジの表示順',async()=>{const ids=entries(s.p).filter(([,x])=>active(x)).map(([k])=>k);if(!ids.length)msg('まだ役職はありません。');const a=panel('表示する順番にタップ'),order=[];for(const k of ids)button(a,pins[k]?.name||k,b=>{order.push(k);b.disabled=true;b.remove();a.append(tag('p',order.length+'　'+pins[k]?.name))});for(const hide of [true,false])button(a,hide?'すべて非表示':'この順で表示',async()=>{await s.ref('prefs/'+s.uid).set(hide?'hide':order.join(','));a.close()})});
-   for(const [k,x] of entries(await get(s.ref('offers/'+s.uid))))if(active(x)&&(!s.p[k]||s.p[k].at<x.at)){
+   for(const [k,x] of entries(await get(s.ref('offers/'+s.uid))))if(pins[k]&&active(x)&&(!s.p[k]||s.p[k].at<x.at)){
     const c=card(news,pins[k].name+'への招待',x.reason,'期限 '+time(x.until),'職務上知った情報の持ち出し、私的な権限行使は禁止です。具体的な理由を記録し、自身の案件は別の担当者に委ねてください。');
-    button(c,'運営規約に同意して就任',async()=>{const a=s.ref('agreements/'+s.uid+'/staff');if(!await get(a))await a.set(stamp);await s.ref('pins/'+s.uid+'/'+k).set({at:x.at,by:x.by,until:x.until});d.close();await home()})
+    c.prepend(icon(k));button(c,'運営規約に同意して就任',async()=>{const a=s.ref('agreements/'+s.uid+'/staff');if(!await get(a))await a.set(stamp);await s.ref('pins/'+s.uid+'/'+k).set({at:x.at,by:x.by,until:x.until});d.close();await home()})
    }
    
    for(const [k,x] of entries(await get(s.ref('switches'))))if(active(x))card(news,labels[k]+'　'+time(x.until),x.reason);
@@ -32237,17 +32252,81 @@ dialog.ops190 .rolePick190 strong{margin-left:8px}
  let ownOrder=null,grants={},cfg={},limits={},chief=false,current='',stop=[];
  function blocked(k){return active(limits.online)||active(limits.ban)||active(limits[k])||active(cfg[k])||((k==='room'||!chief)&&active(cfg.maintenance))}
  async function gate(k){const s=await session();const [c,l]=await Promise.all([get(s.ref('switches')),get(s.ref('state/'+s.uid))]);s.ok();cfg=c||{};limits=l||{};if(blocked(k))msg('現在この機能を利用できません。運営・お知らせをご確認ください。')}
+ // Each login owns its subscriptions and its own list of deferred invitations.
+ function titleNotices(s,watch){
+  const root=document.getElementById('home');if(!root)return;
+  let offers=null,held=null,box=null,timer,expiry,closed=false,signature='';
+  const deferred=new Set(),seen=new Set(),prefix='ap190title:'+s.uid+':';
+  const visible=()=>!root.hidden&&root.getClientRects().length&&!document.querySelector('#studio:not([hidden]),#artMuseum:not([hidden]),#artopiaSocial:not([hidden])');
+  function hide(){if(box){const d=box;box=null;d.close();d.remove()}signature='';clearTimeout(expiry)}
+  function queue(){if(closed)return;clearTimeout(timer);timer=setTimeout(show,250)}
+  function wasSeen(k,x){
+   if(seen.has(k+'/'+x.at))return true;
+   try{return Number(localStorage.getItem(prefix+k)||0)>=x.at||Number(localStorage.getItem('read190:'+s.uid)||0)>=x.at}catch{return false}
+  }
+  function show(){
+   if(closed||current!==s.uid||!held||!offers)return;
+   if(!visible()){hide();return}
+   if(document.hidden||(!box&&document.querySelector('dialog[open]')))return;
+   const items=[];
+   for(const [k,x] of entries(offers)){
+    if(pins[k]&&active(x)&&(!held[k]||held[k].at<x.at)&&!deferred.has(k+'/'+x.at))items.push({k,x,invite:true})
+   }
+   for(const [k,x] of entries(held)){
+    if(pins[k]&&(/^(?:b(?:1[4-9]|2[0-9]|3[0-9])|x[0-9])$/.test(k))&&active(x)&&x.at&&!wasSeen(k,x))items.push({k,x,invite:false})
+   }
+   if(!items.length){hide();return}
+   const sig=JSON.stringify(items.map(({k,x})=>[k,x.at,x.until,pins[k].name]));
+   if(box&&sig===signature)return;
+   const invites=items.filter(t=>t.invite).length,awards=items.length-invites;
+   const d=box||tag('dialog');d.className='titleDelivery190';d.setAttribute('aria-labelledby','deliveryHeading190');
+   d.textContent='';signature=sig;
+   const top=tag('div'),heading=tag('h2',invites?(awards?'招待と新しい称号が届きました！':'役職への招待が届きました！'):'新しい称号を獲得しました！');
+   top.className='deliveryTop';heading.id='deliveryHeading190';top.append(tag('small','アートピア運営より'),heading);
+   const list=tag('div');list.className='deliveryList';
+   for(const {k,x,invite} of items){
+    const row=tag('div'),copy=tag('div');row.className='deliveryItem';
+    copy.append(tag('small',invite?'招待状 ・ 承諾が必要です':'獲得済み ・ 手続き不要'),tag('strong',pins[k].name),tag('p',pins[k].desc));
+    if(x.until<end)copy.append(tag('small','有効期限　'+time(x.until)));
+    row.append(icon(k),copy);list.append(row)
+   }
+   const foot=tag('div');foot.className='deliveryFoot';
+   foot.append(tag('p',invites?'招待の内容を確認してから、就任するか決められます。あとで「運営・お知らせ」からも確認できます。':'称号はプロフィールに追加されました。バッジの表示順は「運営・お知らせ」の個人設定で変更できます。'));
+   function finish(open){
+    if(box!==d||closed||current!==s.uid)return;
+    for(const {k,x,invite} of items){
+     (invite?deferred:seen).add(k+'/'+x.at);
+     if(!invite)try{localStorage.setItem(prefix+k,String(x.at))}catch{}
+    }
+    hide();if(open)void home()
+   }
+   d.oncancel=e=>{e.preventDefault();finish(false)};
+   const actions=tag('div');foot.append(actions);
+   if(invites)button(actions,'あとで',()=>finish(false));
+   button(actions,invites?'招待を確認する':'確認しました',()=>finish(!!invites)).className='primary';
+   d.append(top,list,foot);
+   if(!box){box=d;document.body.append(d);d.showModal()}
+   clearTimeout(expiry);expiry=setTimeout(queue,Math.max(1,Math.min(2147483000,...items.map(t=>t.x.until-Date.now()+50))))
+  }
+  const observer=new MutationObserver(()=>{if(root.hidden)deferred.clear();if(!visible())hide();queue()});
+  for(const id of ['home','studio','artMuseum','artopiaSocial']){const el=document.getElementById(id);if(el)observer.observe(el,{attributes:true,attributeFilter:['hidden']})}
+  document.addEventListener('close',queue,true);document.addEventListener('visibilitychange',queue);
+  watch(s.ref('offers/'+s.uid),v=>{offers=v;queue();if(entries(v).some(([,x])=>active(x)&&x.at>Number(localStorage.getItem("read190:"+s.uid)||0)))openBtn.textContent="● 新着　運営・お知らせ"});
+  stop.push(()=>{closed=true;clearTimeout(timer);hide();observer.disconnect();document.removeEventListener('close',queue,true);document.removeEventListener('visibilitychange',queue)});
+  return {update(v){held=v;queue()},queue}
+ }
  async function boot(){
   const s=await session();if(current===s.uid)return;stop.forEach(f=>f());stop=[];current=s.uid;chief=false;
   void ensureCrown190(s).catch(e=>console.warn('運営バッジ',e.code)).finally(()=>{if(current===s.uid){homeNames190();for(const row of nameRows.values())drawNamePins(row)}});
   function watch(q,fn){const cb=x=>{if(s.uid===current)fn(x.val()||{})};q.on('value',cb,()=>{});stop.push(()=>q.off('value',cb))}
+  const inbox190=titleNotices(s,watch);
   const notify=v=>{if(entries(v).some(([,x])=>x.at>Number(localStorage.getItem('read190:'+s.uid)||0)))openBtn.textContent='● 新着　運営・お知らせ'};
-  watch(s.ref('switches'),v=>{cfg=v;notify(v);if(blocked('room'))window.exit190?.()});watch(s.ref('state/'+s.uid),v=>{limits=v;if(blocked('room'))window.exit190?.()});watch(s.ref('brandIcon'),v=>setBrand(typeof v==='string'?v:''));watch(s.ref('custom'),v=>{custom(v);for(const row of nameRows.values())drawNamePins(row)});watch(s.ref('pins/'+s.uid),v=>{grants=v;homeNames190()});
+  watch(s.ref('switches'),v=>{cfg=v;notify(v);if(blocked('room'))window.exit190?.()});watch(s.ref('state/'+s.uid),v=>{limits=v;if(blocked('room'))window.exit190?.()});watch(s.ref('brandIcon'),v=>setBrand(typeof v==='string'?v:''));watch(s.ref('custom'),v=>{custom(v);inbox190?.queue();for(const row of nameRows.values())drawNamePins(row)});watch(s.ref('pins/'+s.uid),v=>{grants=v;homeNames190();inbox190?.update(v)});
   const online=s.db.ref('.info/connected'),again=x=>{if(x.val()===true&&current===s.uid)void window.refreshIdentity190?.().catch(()=>{})};
   online.on('value',again);stop.push(()=>online.off('value',again));
   const order=s.ref('prefs/'+s.uid),updateOrder=x=>{if(current===s.uid){ownOrder=String(x.val()||'');homeNames190()}};
   order.on('value',updateOrder,()=>{});stop.push(()=>order.off('value',updateOrder));
-  for(const k of ['mail','reply','offers'])watch(s.ref(k+'/'+s.uid).orderByChild('at').limitToLast(1),notify);
+  for(const k of (inbox190?['mail','reply']:['mail','reply','offers']))watch(s.ref(k+'/'+s.uid).orderByChild('at').limitToLast(1),notify);
   watch(s.ref('notices').orderByChild('at').limitToLast(10),notify);
   const dob=localStorage.getItem('ap190dob:'+s.uid);if(dob&&adult(dob)&&!await get(s.ref('age/'+s.uid)))await s.ref('age/'+s.uid).set(true)
  }
