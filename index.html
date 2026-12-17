@@ -5740,12 +5740,12 @@ async function chooseDefault190(user,mode){
  if(window.ArtSocial.authUid()!==user)throw Error('アカウントを確認してください。');
  localStorage.setItem('artopia-new-work:'+user,mode)
 }
-async function storeGallery190(a){
+async function storeGallery190(a,leaving=false){
  const user=window.ArtSocial?.authUid?.(),old=await db('art','readonly',store=>store.get(a.id));
  if(old){a.sharing190=old.sharing190;a.visibility=old.visibility}
  else if(user){
   let mode=galleryDefault190(user);
-  if(!mode&&window.ArtSocial?.ready?.()&&navigator.onLine!==false){
+  if(!leaving&&!mode&&window.ArtSocial?.ready?.()&&navigator.onLine!==false){
    try{await window.ArtOps190.chooseSharing(user);mode=galleryDefault190(user)}
    catch(e){toast('今回の作品は非公開で保存します。')}
   }
@@ -5789,7 +5789,7 @@ function captureArtwork(name,id){if(window.ArtGame?.enabled()&&!window.ArtSessio
  try{preview.getContext('2d').drawImage(c,0,0,preview.width,preview.height);return{id:id||uid(),format:2,name,at:Date.now(),w:engine.w,h:engine.h,image:c.toDataURL('image/png'),thumb:preview.toDataURL('image/webp',.8),layers:layers.map(l=>l.toDataURL('image/png')),opacities}}
  finally{c.width=c.height=0;preview.width=preview.height=0}
 }
-async function saveCanvasArt(name,id){const a=captureArtwork(name,id);await storeGallery190(a);await refreshGallery();return a}
+async function saveCanvasArt(name,id,leaving=false){const a=captureArtwork(name,id);await storeGallery190(a,leaving);if(!leaving)await refreshGallery();return a}
 async function loadArtLayers(art){
  const sources=art.layers?.length===3?art.layers:[art.image];
  const keepOpacity=art.lassoLayers===true&&sources.length===3;
@@ -6270,10 +6270,15 @@ async function joinRoomDirect(code,spectator){if(code.length<2)throw Error('合�
 let migrationOut=null,migrationIn=null,aliasPeer=null,aliasTimer=null,emergencyRecovered=false;
 const pauseHandoff=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function waitHandoff(check,ms=12000){const token=sessionToken,end=Date.now()+ms;while(!check()){if(token!==sessionToken||!room||room.ended)throw Error('部屋が終了したため引き継ぎを中止しました。');if(Date.now()>end)throw Error('部屋主の引き継ぎを確認できませんでした。接続を確認してもう一度退出してください。');await pauseHandoff(50)}}
+async function exitCleanup190(fn,ms=2400){
+ let timer;
+ try{await Promise.race([Promise.resolve().then(fn),new Promise(resolve=>{timer=setTimeout(resolve,ms)})])}
+ catch(e){console.warn('退出時の後処理',e)}finally{clearTimeout(timer)}
+}
 async function handoffHost(targetId=null,stayInRoom=false){if(!room||room.ended)return;window.ArtHistory?.flush();
  if(stayInRoom&&(!isHost||!connected||room.offline||!targetId||targetId===localId||!members.has(targetId)||!connections.get(targetId)?.open))throw Error('譲渡先が接続されていません。');
  const target=targetId||(preferredHandoffPeer!==localId&&connections.get(preferredHandoffPeer)?.open&&!members.get(preferredHandoffPeer)?.spectator?preferredHandoffPeer:null)||[...members.keys()].find(id=>id!==localId&&connections.get(id)?.open&&!members.get(id)?.spectator)||[...members.keys()].find(id=>id!==localId&&connections.get(id)?.open);
- if(!target){if(!await window.ArtWarehouse.beforeEnd())throw Error('退出を取り消しました。');await window.ArtPublicRooms?.stopHost();window.ArtWarehouse.purge();broadcast({type:'closing'});return}
+ if(!target){if(!await window.ArtWarehouse.beforeEnd())throw Error('退出を取り消しました。');await exitCleanup190(()=>window.ArtPublicRooms?.stopHost());window.ArtWarehouse.purge();broadcast({type:'closing'});return}
  if(migrationOut)throw Error('部屋主を引き継いでいます。');
  await waitHandoff(()=>!checkpointBusy&&!window.ArtWarehouse.busy);clearInputState(true);cancelSelection();const gameBackup=window.ArtGame?.enabled()?structuredClone(window.ArtGame.exportHost()):null;const state=migrationOut={id:uid(),target,targetPeer:connections.get(target).peer,stayInRoom,flushed:new Set(),joined:new Set(),ready:false,sealed:false};const guests=[...connections.keys()].filter(id=>members.has(id)&&connections.get(id).open);for(const [id] of viewers){sendWire(connections.get(id),{type:'closing'});setTimeout(()=>connections.get(id)?.close(),200)}viewers.clear();viewerRoster=[];viewerCount=0;
  if(stayInRoom)resumeKeys.set(localId,resumeKey);broadcast({type:'handoffFreeze',migrationId:state.id,target});connected=false;renderControls();$('#connectionState').textContent='部屋主を引き継いでいます…';
@@ -6286,11 +6291,11 @@ async function handoffHost(targetId=null,stayInRoom=false){if(!room||room.ended)
    await waitHandoff(()=>state.chatAck===i)
   }}
   sendWire(connections.get(target),{type:'handoffPrepare',migrationId:state.id,target,room,gameArchive:window.ArtGame?.exportHost(),approvedRoomKeys:[...approvedRoomKeys.entries()],resumeKeys:[...resumeKeys.entries()],engine:window.ArtGame?.enabled()?window.ArtGame.blankSnapshot():engine.snapshot(),waitingCanvas:window.ArtSessionUI?.exportLobby?.()||null,members:[...members.values()].filter(m=>stayInRoom||m.peerId!==localId),sharedPalette,chat:state.chatPages?[]:publicChat,chatCount:state.chatPages?publicChat.length:null});
-  await waitHandoff(()=>state.ready);try{await window.ArtSocial?.transferRoomThreadOwner?.(room,members.get(target)?.profile?.socialUid)}catch(e){console.warn('[Artopia] 部屋履歴の管理権引き継ぎ',e?.message||e)}roomEvent(profile.name+(stayInRoom?' さんが部屋主を譲渡しました':' さんが退出しました（部屋主を引き継ぎ）'));
+  await waitHandoff(()=>state.ready);try{await exitCleanup190(()=>window.ArtSocial?.transferRoomThreadOwner?.(room,members.get(target)?.profile?.socialUid),3500)}catch(e){console.warn('[Artopia] 部屋履歴の管理権引き継ぎ',e?.message||e)}roomEvent(profile.name+(stayInRoom?' さんが部屋主を譲渡しました':' さんが退出しました（部屋主を引き継ぎ）'));
  }catch(e){if(!room||room.ended)return;broadcast({type:'handoffCancel',migrationId:state.id,members:[...members.values()]});migrationOut=null;connected=true;if(gameBackup){window.ArtGame.importHost(gameBackup);window.ArtGame.promoted()}renderControls();$('#connectionState').textContent='部屋主として接続中';throw e}
  // The member ID survives reconnects. Dial the current transport instead.
  const targetPeer=state.targetPeer;
- if(!stayInRoom)await window.ArtPublicRooms?.stopHost();void forgetHostedSession();broadcast({type:'handoffSwitch',migrationId:state.id,target,targetPeer});
+ if(!stayInRoom)await exitCleanup190(()=>window.ArtPublicRooms?.stopHost());void exitCleanup190(forgetHostedSession);broadcast({type:'handoffSwitch',migrationId:state.id,target,targetPeer});
  // A prepared successor owns the complete state. Other peers can retry joining it.
  try{await waitHandoff(()=>state.joined.has(target)&&guests.every(id=>state.joined.has(id)||!connections.get(id)?.open),15000)}catch{toast('部屋主を引き継ぎました。一部の参加者は再接続中です。')}
  if(stayInRoom){
@@ -7496,21 +7501,45 @@ $('#snapshotBtn').onclick=()=>{if(!canSaveCurrentRoom()){toast('閲覧中は部�
  $('#snapshotSave').onclick=async()=>{if(!canSaveCurrentRoom()){toast('閲覧中は作品を保存できません。');return;}try{$('#snapshotSave').disabled=true;await saveCanvasArt($('#snapshotName').value.trim()||room.name);$('#modal').close();toast('3レイヤーを絵画展に保存しました')}catch{toast('保存できませんでした。画像を書き出してください。');if($('#snapshotSave'))$('#snapshotSave').disabled=false}};
 };
 $('#roomSettingsBtn').onclick=()=>{modal('部屋設定',`<p><b>${esc(room.name)}</b></p><p class="muted">キャンバス：${engine.w} × ${engine.h} px<br>履歴：${room.history}分<br>人数上限：${room.limit}人<br>観戦：${room.spectate?'許可':'不可'}<br>変形中の範囲保護：${room.protect?'有効':'無効'}</p><label class="form-field">定期スナップショット間隔<select id="roomSnapshotInterval" ${isHost?'':'disabled'}>${snapshotOptions(room.snapshotInterval??60)}</select><small>OFF、または10秒〜3分ごと・直近30件。ゲームの部屋では待機室のみ定期保存します。復元は部屋主が行います。</small></label><button id="roomCheckpointHistory">保存した状態を見る</button><p class="muted">キャンバスサイズは、通常のお絵描き・ドット絵モードでは部屋主がここから変更できます。</p><div id="roomPublicControls"></div>${isHost?`<div class="room-create-block" style="margin-top:12px"><b>入室の承認</b><label class="check"><input id="roomApprovalRequired" type="checkbox" ${room.approvalRequired?'checked':''}>入室には部屋主の許可が必要</label><label class="check"><input id="roomViewerChat" type="checkbox" ${room.viewerChat!==false?'checked':''}>閲覧者のチャットを許可する</label><label class="check"><input id="roomAutoJoin" type="checkbox" ${sessionAutoAdmit()?'checked':''}>「参加」を押した人を自動で許可する</label><small>初めて入室した人はまず観戦です。自動参加ONなら「参加」で参加できます。一度許可した人は同じ部屋なら再入室時に許可を省略します。</small><button type="button" id="roomApprovalQueue">入室申請を確認</button><div style="margin-top:12px"><label class="form-field">退出時の部屋主引き継ぎ先<select id="roomHandoffPreferred"><option value="">自動で選ぶ</option>${[...members.values()].filter(m=>m.peerId!==localId&&!m.spectator&&!m.disconnected).map(m=>`<option value="${esc(m.peerId)}" ${m.peerId===preferredHandoffPeer?'selected':''}>${esc(m.profile.name)}</option>`).join('')}</select></label><small>部屋主が退出すると、選択した参加者を優先して引き継ぎます。接続できない場合はほかの参加者を選びます。</small></div></div>`:''}<div class="modal-actions"><button id="leaveSettings">退出</button></div>`);$('#leaveSettings').onclick=leaveRoom;$('#roomCheckpointHistory').onclick=showCheckpointHistory;$('#roomSnapshotInterval').onchange=e=>{if(!isHost)return;room.snapshotInterval=+e.target.value;lastCheckpointAt=Date.now();broadcast({type:'snapshotSettings',interval:room.snapshotInterval});toast('定期保存の間隔を変更しました')};window.ArtPublicRooms?.mountRoomSettings();if(isHost){const updateAccess=()=>{room.approvalRequired=$('#roomApprovalRequired').checked;room.viewerChat=$('#roomViewerChat').checked;room.autoJoin=$('#roomAutoJoin').checked;broadcast({type:'accessSettings',approvalRequired:room.approvalRequired,autoJoin:room.autoJoin,viewerChat:room.viewerChat});publishViewerRoster();renderMembers();toast('入室設定を更新しました')};$('#roomApprovalRequired').onchange=()=>{if($('#roomApprovalRequired').checked)$('#roomAutoJoin').checked=false;updateAccess()};$('#roomViewerChat').onchange=updateAccess;$('#roomAutoJoin').onchange=updateAccess;$('#roomApprovalQueue').onclick=showViewerRequests;$('#roomHandoffPreferred').onchange=e=>{preferredHandoffPeer=e.target.value;toast('部屋主の引き継ぎ先を設定しました');}}};
+let exitingRoom190=null;
 async function finishRoomExit(save){
- if(!room)return;
- if(save&&!canSaveCurrentRoom()){
-  toast('閲覧者は「保存して退出」を利用できません。通常の「退出」を選んでください。');
-  return;
- }
- const buttons=[$('#confirmLeave'),$('#leaveWithoutSave'),$('#gameConfirmLeave')].filter(Boolean);buttons.forEach(b=>b.disabled=true);
+ const current=room;
+ if(!current||exitingRoom190===current)return;
+ if(save&&!canSaveCurrentRoom()){toast('閲覧者は通常の退出を選んでください。');return}
+ exitingRoom190=current;
+ const dlg=$('#modal'),buttons=[...dlg.querySelectorAll('button')];
+ dlg.querySelector('.exitStatus190')?.remove();const status=document.createElement('p');status.className='exitStatus190';status.setAttribute('role','status');
+ dlg.querySelector('.modal-actions')?.before(status);
+ const block=e=>e.preventDefault();dlg.addEventListener('cancel',block);
+ buttons.forEach(b=>b.disabled=true);
+ let saved=false;
  try{
   window.ArtHistory?.flush();
-  if(save){await saveCanvasArt(room.name,'room-'+room.id);await recoveryQueue.catch(()=>{});await db('recovery','readwrite',s=>s.delete(profile.id))}
+  if(save){
+   status.textContent='絵画展に保存しています…';
+   await saveCanvasArt(current.name,'room-'+current.id,true);saved=true;
+   if(current!==room)return;
+   await exitCleanup190(async()=>{await recoveryQueue.catch(()=>{});if(current===room)await db('recovery','readwrite',s=>s.delete(profile.id))},1200);
+  }
+  if(current!==room)return;
+  status.textContent=isHost&&members.size>1?'部屋主を引き継いでいます…':'退出しています…';
   if(isHost)await handoffHost();else await leaveGuest();
-  await forgetHostedSession();await new Promise(r=>setTimeout(r,150));resetSession();engine=null;$('#studio').hidden=true;$('#home').hidden=false;$('#modal').close();
-  if(location.hash.startsWith('#room='))history.replaceState(null,'',location.pathname+location.search);
-  refreshGallery();
- }catch(e){toast(save?'保存または退出に失敗しました。'+(e.message||''):e.message||'退出できませんでした。');buttons.forEach(b=>b.disabled=false)}
+  if(current!==room)return;
+  if(isHost)await exitCleanup190(forgetHostedSession,1200);
+  await new Promise(r=>setTimeout(r,150));
+  if(current!==room)return;
+  resetSession();engine=null;$('#studio').hidden=true;$('#home').hidden=false;dlg.close();
+  if(location.hash.startsWith('#room='))try{history.replaceState(null,'',location.pathname+location.search)}catch{}
+  void refreshGallery();
+ }catch(e){
+  const reason=(save&&!saved?'作品を保存できませんでした。':saved?'作品は保存済みです。':'')+(e?.message||'退出できませんでした。');
+  status.textContent=reason;status.setAttribute('role','alert');
+  if(!status.isConnected||!dlg.open)toast(reason);
+  if(saved)void refreshGallery();
+ }finally{
+  if(exitingRoom190===current)exitingRoom190=null;
+  dlg.removeEventListener('cancel',block);buttons.forEach(b=>b.disabled=false)
+ }
 }
 window.exit190=()=>{if(room&&!room.offline&&connected)leaveRoom()};async function leaveRoom(){
  if(!room)return;
@@ -26319,7 +26348,7 @@ window.ArtRoomTools=(()=>{
     $('#modal').close();toast('ゲームモードを変更しました');
   };
  }
- async function closeRoom(){if(!isHost||!room)return;if(!confirm('部屋を終了して全員の接続を閉じます。未保存の作品は各自で保存してください。'))return;if(!await window.ArtWarehouse.beforeEnd())return;try{await window.ArtPublicRooms?.stopHost()}catch(e){window.ArtWarehouse.resume();toast('部屋を終了できませんでした');return}window.ArtWarehouse.purge();const closingRoom=room;void forgetHostedSession();room.ended=true;connected=false;clearTimeout(aliasTimer);clearTimeout(reconnectTimer);for(const cancel of [...pendingPeerStarts])cancel();aliasPeer?.destroy();aliasPeer=null;broadcast({type:'closing',roomId:room.id});await new Promise(r=>setTimeout(r,350));if(room!==closingRoom)return;resetSession();engine=null;$('#studio').hidden=true;$('#home').hidden=false;$('#modal').close();history.replaceState(null,'',location.pathname+location.search);await refreshGallery();}
+ async function closeRoom(){if(!isHost||!room)return;if(!confirm('部屋を終了して全員の接続を閉じます。未保存の作品は各自で保存してください。'))return;if(!await window.ArtWarehouse.beforeEnd())return;try{await exitCleanup190(()=>window.ArtPublicRooms?.stopHost())}catch(e){window.ArtWarehouse.resume();toast('部屋を終了できませんでした');return}window.ArtWarehouse.purge();const closingRoom=room;void exitCleanup190(forgetHostedSession);room.ended=true;connected=false;clearTimeout(aliasTimer);clearTimeout(reconnectTimer);for(const cancel of [...pendingPeerStarts])cancel();aliasPeer?.destroy();aliasPeer=null;broadcast({type:'closing',roomId:room.id});await new Promise(r=>setTimeout(r,350));if(room!==closingRoom)return;resetSession();engine=null;$('#studio').hidden=true;$('#home').hidden=false;$('#modal').close();history.replaceState(null,'',location.pathname+location.search);await refreshGallery();}
  const settingsClick=$('#roomSettingsBtn').onclick;$('#roomSettingsBtn').onclick=()=>{settingsClick();const row=document.createElement('div');row.className='modal-actions';const choose=document.createElement('button');choose.textContent='ゲームモード：'+(modes[room.mode]||modes.free);choose.disabled=!canSwitch();choose.onclick=chooseMode;row.append(choose);const whOpen=document.createElement('button');whOpen.textContent='絵画倉庫（'+window.ArtWarehouse.count()+' / 100）';whOpen.onclick=()=>window.ArtWarehouse.list();row.append(whOpen);if(isHost){const close=document.createElement('button');close.textContent='部屋を終了（全員）';close.onclick=closeRoom;row.append(close)}$('#modalContent').prepend(row)};
  return {sync,applyMode};
 })();
@@ -32260,7 +32289,7 @@ return {rosterPins,clearNames,cursorPin,ownNames,chooseSharing,manager,roomProfi
 })();
 </script>
 <style>
-.mu-thumb[data-mu-zoom]{cursor:zoom-in}.mu-zoom190{position:fixed;inset:0;margin:0;width:100vw;height:100dvh;max-width:none;max-height:none;border:0;padding:0;background:#10151c;color:white;overflow:hidden}.mu-zoom190::backdrop{background:#10151c}.mu-zoom190 .stage{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden;touch-action:none}.mu-zoom190 img{max-width:100%;max-height:100%;object-fit:contain;user-select:none;pointer-events:none;transform-origin:center}.mu-zoom190 .close{position:absolute;right:12px;top:max(12px,env(safe-area-inset-top));z-index:2;padding:12px 18px;border-radius:24px;background:#263341;color:white;border:1px solid #8894a0}
+.mu-thumb[data-mu-zoom]{cursor:zoom-in}.mu-zoom190{position:fixed;inset:0;margin:0;width:100vw;height:100dvh;max-width:none;max-height:none;border:0;padding:0;background:#fff;color:white;overflow:hidden}.mu-zoom190::backdrop{background:#fff}.mu-zoom190 .stage{background:#fff;position:absolute;inset:0;display:grid;place-items:center;overflow:hidden;touch-action:none}.mu-zoom190 img{background:#fff;max-width:100%;max-height:100%;object-fit:contain;user-select:none;pointer-events:none;transform-origin:center}.mu-zoom190 .close{position:absolute;right:12px;top:max(12px,env(safe-area-inset-top));z-index:2;padding:12px 18px;border-radius:24px;background:#263341;color:white;border:1px solid #8894a0}
 </style><script>
 (()=>{
  const pending=new Map();
