@@ -29906,7 +29906,7 @@ function updateMuseumNoticeDots(){
 const noticeChannel=typeof BroadcastChannel==='function'?new BroadcastChannel('artopia-museum-notifications'):null;
 if(noticeChannel)noticeChannel.onmessage=()=>{refreshMuseumNotices()};
 async function refreshMuseumNotices(){try{notifications=await all('notifications');updateMuseumNoticeDots();if(!shell.hidden&&tab==='alerts')alerts()}catch(e){console.warn('[Museum] notice refresh failed',e)}}
-const shell=document.createElement('div');shell.id='artMuseum';shell.hidden=true;shell.innerHTML='<div class="mu-shell"><header class="mu-head"><div class="mu-head-main"><button class="mu-btn mu-back" id="muBack" aria-label="美術館を閉じる">'+svg('back')+'</button><span class="mu-head-icon">'+svg('museum')+'</span><div class="mu-title-area"><h2>美術館</h2><small>みんなの作品を見る・投稿する</small><small id="muCloudStatus" role="status">投稿は端末内保存・Firebase接続確認中</small></div></div><div class="mu-head-buttons"><span class="mu-reminder">なるべくあーとぴあで描いた絵を投稿してください</span><button class="mu-btn mu-bell" id="muBell" aria-label="通知">'+svg('bell')+'</button><button class="mu-btn primary" id="muCreate">＋ 作品を投稿</button></div></header><div class="mu-tools"><div id="muAgeEntry"><span><strong>センシティブ画像</strong><small aria-live="polite">18歳以上の方は年齢確認で表示できます</small></span><button type="button">年齢を確認する</button></div><div class="mu-top-search"><span class="mu-search-icon">'+svg('search')+'</span><input id="muSearch" placeholder="作品・作者・タグを検索" aria-label="作品検索"></div><div class="mu-tabs" id="muTabs"></div></div><p class="mu-status" id="muStatus"></p><main class="mu-content" id="muContent"></main></div><div id="muActionOverlay" class="mu-overlay" hidden><div class="mu-overlay-shade" data-mu-close></div><section class="mu-action-dialog" role="dialog" aria-modal="true" aria-labelledby="muDialogTitle"><header class="mu-dialog-head"><strong id="muDialogTitle">作品メニュー</strong><button type="button" id="muDialogClose" aria-label="閉じる">×</button></header><div id="muDialogBody"></div></section></div>';document.body.append(shell);
+const shell=document.createElement('div');shell.id='artMuseum';shell.hidden=true;shell.innerHTML='<div class="mu-shell"><header class="mu-head"><div class="mu-head-main"><button class="mu-btn mu-back" id="muBack" aria-label="美術館を閉じる">'+svg('back')+'</button><span class="mu-head-icon">'+svg('museum')+'</span><div class="mu-title-area"><h2>美術館</h2><small>みんなの作品を見る・投稿する</small><small id="muCloudStatus" role="status">投稿は端末内保存・Firebase接続確認中</small></div></div><div class="mu-head-buttons"><span class="mu-reminder">なるべくあーとぴあで描いた絵を投稿してください</span><button class="mu-btn mu-bell" id="muBell" aria-label="通知">'+svg('bell')+'</button><button class="mu-btn primary" id="muCreate">＋ 作品を投稿</button></div></header><div class="mu-tools"><div id="muAgeEntry" hidden><span><strong>センシティブ画像</strong><small aria-live="polite">18歳以上の方は年齢確認で表示できます</small></span><button type="button">年齢を確認する</button></div><div class="mu-top-search"><span class="mu-search-icon">'+svg('search')+'</span><input id="muSearch" placeholder="作品・作者・タグを検索" aria-label="作品検索"></div><div class="mu-tabs" id="muTabs"></div></div><p class="mu-status" id="muStatus"></p><main class="mu-content" id="muContent"></main></div><div id="muActionOverlay" class="mu-overlay" hidden><div class="mu-overlay-shade" data-mu-close></div><section class="mu-action-dialog" role="dialog" aria-modal="true" aria-labelledby="muDialogTitle"><header class="mu-dialog-head"><strong id="muDialogTitle">作品メニュー</strong><button type="button" id="muDialogClose" aria-label="閉じる">×</button></header><div id="muDialogBody"></div></section></div>';document.body.append(shell);
 const status=msg=>{$('#muStatus').textContent=msg};const show=async(view='new')=>{if(window.ArtOps190?.blocked('museum'))return alert('オンライン美術館の利用を制限中です。ホームの運営・お知らせをご覧ください。');tab=view;shell.hidden=false;window.ArtMuseumCloud?.watchReactions();document.body.classList.add('museum-open');await refresh()};window.ArtMuseum=Object.freeze({open:show});const close=()=>{shell.hidden=true;window.ArtMuseumCloud?.leave();document.body.classList.remove('museum-open');const ov=$('#muActionOverlay');if(ov)ov.hidden=true};$('#muBack').onclick=close;$('#muBell').onclick=()=>{tab='alerts';render()};$('#muCreate').onclick=()=>{tab='create';editId='';draftImage='';draftOrigin='external';render()};$('#muSearch').oninput=e=>{search=e.target.value;if(!['create','alerts'].includes(tab))renderBody()};
 async function refresh(){try{
   [loaded,likes,bookmarks,comments,notifications]=await Promise.all(['posts','likes','bookmarks','comments','notifications'].map(all));
@@ -32358,7 +32358,7 @@ dialog.ops190 .rolePick190 strong{margin-left:8px}
   const ageRef=s.ref('age/'+s.uid),publishAge=value=>window.dispatchEvent(new CustomEvent('muAge190',{detail:{uid:s.uid,value}}));
   const ageChanged=x=>{if(current===s.uid)publishAge(x.val())};
   ageRef.on('value',ageChanged,()=>{if(current===s.uid)publishAge(null)});
-  stop.push(()=>{ageRef.off('value',ageChanged);publishAge(null)});
+  stop.push(()=>{ageRef.off('value',ageChanged);window.dispatchEvent(new CustomEvent('muAge190',{detail:{uid:'',value:null}}))});
   const inbox190=titleNotices(s,watch);
   const notify=v=>{if(entries(v).some(([,x])=>x.at>Number(localStorage.getItem('read190:'+s.uid)||0)))openBtn.textContent='● 新着　運営・お知らせ'};
   watch(s.ref('switches'),v=>{cfg=v;notify(v);if(blocked('room'))window.exit190?.()});watch(s.ref('state/'+s.uid),v=>{limits=v;if(blocked('room'))window.exit190?.()});watch(s.ref('brandIcon'),v=>setBrand(typeof v==='string'?v:''));watch(s.ref('custom'),v=>{custom(v);inbox190?.queue();for(const row of nameRows.values())drawNamePins(row)});watch(s.ref('pins/'+s.uid),v=>{grants=v;homeNames190();inbox190?.update(v)});
@@ -32473,6 +32473,7 @@ return {rosterPins,clearNames,cursorPin,ownNames,chooseSharing,manager,roomProfi
 })();
 </script>
 <style>
+#artMuseum #muAgeEntry[hidden]{display:none!important}
 #artMuseum #muAgeEntry{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:10px 12px;border-radius:15px;border:1px solid #a9dcd9;background:#ecfaf8;color:#164651;line-height:1.45;text-align:left}
 #muAgeEntry>span{flex:1 1 152px;font-size:14px}
 #artMuseum #muAgeEntry small{display:block;font-size:12px;color:#41616a}
@@ -32493,18 +32494,15 @@ dialog.ops190.muAgeForm form button[hidden]{display:none!important}
 </style><script>
 (()=>{
  const pending=new Map(),original=new WeakMap();
- let viewer='',allowed=false,generation=0;
+ let viewer='',allowed=false,registered=false,ready=false,generation=0;
  const bar=document.getElementById('muAgeEntry');
  function displayAge(uid,value){
+  ready=!!uid;registered=typeof value==="boolean";
   if(uid!==viewer||allowed!==(value===true)){
    generation++;viewer=uid;allowed=value===true;pending.clear();
    for(const d of document.querySelectorAll('dialog[data-mu-private]'))d.close()
   }
-  if(bar){
-   bar.querySelector('small').textContent=allowed?'表示中 ・ 18歳以上の登録済み':value===false?'非表示 ・ 18歳未満':'18歳以上の方は年齢確認で表示できます';
-   bar.querySelector('button').textContent=allowed?'表示設定':value===false?'登録内容を確認':'年齢を確認する';
-   bar.classList.toggle('isAllowed',allowed)
-  }
+  if(bar)bar.hidden=!ready||registered;
   hydrate()
  }
  window.addEventListener('muAge190',e=>displayAge(e.detail.uid,e.detail.value));
@@ -32520,6 +32518,7 @@ dialog.ops190.muAgeForm form button[hidden]{display:none!important}
    let action=img.nextElementSibling?.classList.contains('muAgeAction')?img.nextElementSibling:null;
    if(!allowed||!viewer||img.dataset.muRev!==String(rev)){
     if(img.dataset.muAllowed){img.src=original.get(img);delete img.dataset.muAllowed}
+    if(!ready||(registered&&!allowed)){action?.remove();continue}
     if(detail&&!action){
      action=document.createElement('button');action.type='button';action.className='muAgeAction';img.after(action)
     }
@@ -32542,7 +32541,7 @@ dialog.ops190.muAgeForm form button[hidden]{display:none!important}
   }
  }
  function zoom(src,protectedId){const d=document.createElement('dialog');d.className='mu-zoom190';if(protectedId)d.dataset.muPrivate='1';const stage=document.createElement('div');stage.className='stage';const img=new Image();img.src=src;stage.append(img);const b=document.createElement('button');b.className='close';b.textContent='閉じる ×';b.onclick=()=>d.close();d.append(stage,b);document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.showModal();let z=1,x=0,y=0;const pts=new Map();const draw=()=>{img.style.transform=`translate(${x}px,${y}px) scale(${z})`};const dist=()=>{const [a,b]=pts.values();return b?Math.hypot(a.x-b.x,a.y-b.y):0};stage.onpointerdown=e=>{stage.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY})};stage.onpointermove=e=>{const old=pts.get(e.pointerId);if(!old)return;const before=dist();pts.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pts.size===2&&before>0)z=Math.max(1,Math.min(8,z*dist()/before));else if(z>1){x+=e.clientX-old.x;y+=e.clientY-old.y}if(z===1)x=y=0;draw()};stage.onpointerup=stage.onpointercancel=e=>pts.delete(e.pointerId);stage.onwheel=e=>{e.preventDefault();z=Math.max(1,Math.min(8,z*Math.exp(-e.deltaY*.002)));if(z===1)x=y=0;draw()};stage.ondblclick=()=>{z=z>1?1:2;x=y=0;draw()};if(protectedId){const uid=window.ArtSocial?.authUid?.();const timer=setInterval(()=>{if(!d.isConnected){clearInterval(timer);return}if(window.ArtSocial?.authUid?.()!==uid)d.close()},500)}}
- document.addEventListener('click',async e=>{const img=e.target.closest?.('#muContent img[data-mu-zoom]');if(!img)return;if(img.dataset.muProtected){if(!img.dataset.muAllowed){if(!allowed)void openAge();return}const rev=generation,src=await window.ArtOps190.museumProtected(img.dataset.muProtected).catch(()=>null);if(src&&allowed&&rev===generation&&img.isConnected)zoom(src,img.dataset.muProtected)}else if(/^data:image\//.test(img.src))zoom(img.src)});
+ document.addEventListener('click',async e=>{const img=e.target.closest?.('#muContent img[data-mu-zoom]');if(!img)return;if(img.dataset.muProtected){if(!img.dataset.muAllowed){if(ready&&!registered)void openAge();return}const rev=generation,src=await window.ArtOps190.museumProtected(img.dataset.muProtected).catch(()=>null);if(src&&allowed&&rev===generation&&img.isConnected)zoom(src,img.dataset.muProtected)}else if(/^data:image\//.test(img.src))zoom(img.src)});
  const start=()=>{const c=document.getElementById('muContent');if(c){new MutationObserver(hydrate).observe(c,{childList:true,subtree:true});hydrate()}else new MutationObserver((_,o)=>{if(document.getElementById('muContent')){o.disconnect();start()}}).observe(document.body,{childList:true,subtree:true})};start();
 })();</script>
 </body></html>
