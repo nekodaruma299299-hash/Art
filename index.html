@@ -5202,7 +5202,7 @@ function blurPatchArea(p){
  return runs.length?{x,y,w:right-x,h:bottom-y}:{x:0,y:0,w:0,h:0};
 }
 function validBlurPatch(p){try{decodeBlurPatch(p);return true}catch{return false}}
-function applyBlurPatch(c,p){
+function applyBlurPatch(c,p,sameSource=false){
  const runs=decodeBlurPatch(p);if(c.width!==p.w||c.height!==p.h||!runs.length)return;
  const ctx=c.getContext('2d',{willReadFrequently:true});
  // Work in short horizontal spans; never read the whole canvas per run.
@@ -5214,8 +5214,8 @@ function applyBlurPatch(c,p){
    const before=runs[j+2],after=runs[j+3];
    for(let n=Math.max(offset,runs[j]);n<Math.min(limit,runs[j]+runs[j+1]);n++){
     const i=(n-offset)*4,old=(d[i]|d[i+1]<<8|d[i+2]<<16|d[i+3]<<24)>>>0;
-    // A concurrent edit wins; unchanged pixels receive exactly the local result.
-    if(old!==before)continue;d[i]=after&255;d[i+1]=after>>>8&255;d[i+2]=after>>>16&255;d[i+3]=after>>>24;
+    // Only a matching layer history can bypass the per-pixel conflict guard.
+    if(!sameSource&&old!==before)continue;d[i]=after&255;d[i+1]=after>>>8&255;d[i+2]=after>>>16&255;d[i+3]=after>>>24;
    }
   }
   ctx.putImageData(im,0,y);
@@ -5282,8 +5282,27 @@ function apply(c,a){if(a.disabled||a.kind==='setting')return;if(a.tool==='colorC
 /* SECTION: engine/history-engine.js */
 function actionLayers(a){return ['transform','cut','paste'].includes(a.tool)&&Array.isArray(a.layers)?a.layers:[a.layer]}
 function layerAction(a,layer){return a.clips?{...a,layer,clip:a.clips[layer]}:{...a,layer}}
+// Track the ordered, enabled operations on this layer, independent of canvas
+// antialiasing and local revision counters. Preserve the prefix across compaction.
+function blurNext(prefix,a){
+ if(a.disabled||a.kind==='setting')return prefix;
+ const id=String(a.id),sep=id.length+':'+id;
+ let hash=prefix;
+ for(let i=0;i<sep.length;i++)hash=Math.imul(hash^sep.charCodeAt(i),16777619);
+ return hash>>>0
+}
+function applyHistoryPaint(canvas,a,prefix){
+ if(a.tool==='blur'&&a.blurPatch&&!a.disabled&&!a.pixelGrid&&usesDirectionBlur(a)&&Number.isInteger(prefix)&&a.blurPatch.source190===prefix)
+  return applyBlurPatch(canvas,a.blurPatch,true);
+ apply(canvas,a)
+}
 class Engine{
-constructor(w,h){this.w=w;this.h=h;this.base=Array.from({length:3},()=>make(w,h));this.layers=this.base.map(clone);this.ops=[];this.revision=0;this.layerVersion=[0,0,0];this.undoImages=new Map()}
+blurSource(layer,ops=this.ops,until=ops.length){
+ let v=this.blurPrefix[layer];
+ for(let i=0;i<until;i++){const a=ops[i];if(!a.disabled&&a.kind!=='setting'&&actionLayers(a).includes(layer))v=blurNext(v,a)}
+ return v
+}
+constructor(w,h){this.blurPrefix=[0,0,0];this.w=w;this.h=h;this.base=Array.from({length:3},()=>make(w,h));this.layers=this.base.map(clone);this.ops=[];this.revision=0;this.layerVersion=[0,0,0];this.undoImages=new Map()}
 get cacheLimit(){return 32}
 dropCache(id){const item=this.undoImages.get(id);if(item){if(!item.borrowed)item.canvas.width=item.canvas.height=0;this.undoImages.delete(id)}}
 clearCache(layer){for(const [id,item]of this.undoImages)if(layer===undefined||item.layer===layer)this.dropCache(id)}
@@ -5296,24 +5315,24 @@ remember(a){
  const canvas=make(box.w,box.h);canvas.getContext('2d').drawImage(this.layers[a.layer],-box.x,-box.y);this.undoImages.set(a.id,{layer:a.layer,box,canvas});
 }
 copyInto(target,source){const x=target.getContext('2d');x.clearRect(0,0,this.w,this.h);x.drawImage(source,0,0)}
-rebuildLayer(layer){this.layerVersion[layer]++;this.clearCache(layer);this.copyInto(this.layers[layer],this.base[layer]);const actions=this.ops.filter(a=>a.kind!=='setting'&&actionLayers(a).includes(layer)&&!a.disabled);actions.forEach((a,i)=>{if(i>=actions.length-this.cacheLimit)this.remember(a);apply(this.layers[layer],layerAction(a,layer))})}
+rebuildLayer(layer){this.layerVersion[layer]++;this.clearCache(layer);this.copyInto(this.layers[layer],this.base[layer]);const actions=this.ops.filter(a=>a.kind!=='setting'&&actionLayers(a).includes(layer)&&!a.disabled);let prefix=this.blurPrefix[layer];actions.forEach((a,i)=>{if(i>=actions.length-this.cacheLimit)this.remember(a);applyHistoryPaint(this.layers[layer],layerAction(a,layer),prefix);prefix=blurNext(prefix,a)})}
 rebuild(){this.revision++;for(let i=0;i<3;i++)this.rebuildLayer(i)}
 refreshToggle(a){
   if(a.kind==='setting')return;if(actionLayers(a).length>1){this.revision++;for(const layer of actionLayers(a))this.rebuildLayer(layer);return;}this.revision++;this.layerVersion[a.layer]++;
   const index=this.ops.indexOf(a),box=area(this.layers[a.layer],a),later=this.ops.slice(index+1).some(o=>{if(o.kind==='setting'||!actionLayers(o).includes(a.layer)||o.disabled)return false;const b=area(this.layers[a.layer],o);return box.x<b.x+b.w&&box.x+box.w>b.x&&box.y<b.y+b.h&&box.y+box.h>b.y});
   if(!later&&a.disabled&&this.undoImages.has(a.id)){const item=this.undoImages.get(a.id),x=this.layers[a.layer].getContext('2d'),b=item.box;x.clearRect(b.x,b.y,b.w,b.h);x.drawImage(item.canvas,b.x,b.y);this.dropCache(a.id)}
-  else if(!later&&!a.disabled){this.remember(a);apply(this.layers[a.layer],a)}
+  else if(!later&&!a.disabled){this.remember(a);applyHistoryPaint(this.layers[a.layer],a,a.blurPatch?this.blurSource(a.layer,this.ops,index):null)}
   else this.rebuildLayer(a.layer);
 }
 toggleMany(changes){const changed=[];for(const q of changes){const a=this.ops.find(o=>o.id===q.id);if(a&&!!a.disabled!==!!q.disabled){a.disabled=!!q.disabled;changed.push(a)}}if(changed.length===1)this.refreshToggle(changed[0]);else if(changed.length){this.revision++;for(const layer of new Set(changed.flatMap(actionLayers)))this.rebuildLayer(layer)}return changed.length}
-fork(){const f=Object.create(Engine.prototype);Object.assign(f,{w:this.w,h:this.h,base:this.base,layers:this.layers.slice(),ops:this.ops.map(a=>({...a})),revision:this.revision,layerVersion:this.layerVersion.slice(),undoImages:new Map([...this.undoImages].map(([id,v])=>[id,{...v,borrowed:true}])),owned:new Set()});return f}
+fork(){const f=Object.create(Engine.prototype);Object.assign(f,{w:this.w,h:this.h,blurPrefix:this.blurPrefix.slice(),base:this.base,layers:this.layers.slice(),ops:this.ops.map(a=>({...a})),revision:this.revision,layerVersion:this.layerVersion.slice(),undoImages:new Map([...this.undoImages].map(([id,v])=>[id,{...v,borrowed:true}])),owned:new Set()});return f}
 ownLayer(layer){if(this.owned&&!this.owned.has(layer)){this.layers[layer]=clone(this.layers[layer]);this.owned.add(layer)}}
 releaseFork(){this.clearCache();for(const l of this.owned||[])this.layers[l].width=this.layers[l].height=0}
-add(a){if(this.ops.some(o=>o.id===a.id))return false;this.revision++;this.ops.push(a);if(a.kind!=='setting'&&!a.disabled){for(const layer of actionLayers(a)){this.layerVersion[layer]++;this.remember(a);apply(this.layers[layer],layerAction(a,layer))}}return true}
-compact(cutoff){let n=0;while(n<this.ops.length&&this.ops[n].at<cutoff){let a=this.ops[n];if(a.kind!=='setting')for(const layer of actionLayers(a))apply(this.base[layer],layerAction(a,layer));this.dropCache(a.id);n++}if(n)this.ops.splice(0,n);return n}
+add(a){if(this.ops.some(o=>o.id===a.id))return false;this.revision++;this.ops.push(a);if(a.kind!=='setting'&&!a.disabled){for(const layer of actionLayers(a)){this.layerVersion[layer]++;this.remember(a);applyHistoryPaint(this.layers[layer],layerAction(a,layer),a.blurPatch?this.blurSource(layer,this.ops,this.ops.length-1):null)}}return true}
+compact(cutoff){let n=0;while(n<this.ops.length&&this.ops[n].at<cutoff){let a=this.ops[n];if(a.kind!=='setting')for(const layer of actionLayers(a)){applyHistoryPaint(this.base[layer],layerAction(a,layer),this.blurPrefix[layer]);this.blurPrefix[layer]=blurNext(this.blurPrefix[layer],a)}this.dropCache(a.id);n++}if(n)this.ops.splice(0,n);return n}
 compose(opacity=[100,100,100],white=true,layers=this.layers){let c=make(this.w,this.h),x=c.getContext('2d');if(white){x.fillStyle='white';x.fillRect(0,0,this.w,this.h)}layers.forEach((l,i)=>{x.globalAlpha=opacity[i]/100;x.drawImage(l,0,0)});return c}
-async restore(s){this.clearCache();this.w=s.w;this.h=s.h;for(const c of [...this.base,...this.layers])c.width=c.height=0;this.base=await Promise.all(s.base.map(async url=>{let c=make(s.w,s.h);c.getContext('2d').drawImage(await image(url),0,0);return c}));this.layers=this.base.map(clone);this.ops=s.ops;this.rebuild()}
-snapshot(){return{w:this.w,h:this.h,base:this.base.map(c=>c.toDataURL()),ops:this.ops}}
+async restore(s){this.clearCache();this.w=s.w;this.h=s.h;for(const c of [...this.base,...this.layers])c.width=c.height=0;this.base=await Promise.all(s.base.map(async url=>{let c=make(s.w,s.h);c.getContext('2d').drawImage(await image(url),0,0);return c}));this.layers=this.base.map(clone);this.blurPrefix=[0,1,2].map(i=>Number.isInteger(s.blurPrefix?.[i])?s.blurPrefix[i]>>>0:0);this.ops=s.ops;this.rebuild()}
+snapshot(){return{w:this.w,h:this.h,base:this.base.map(c=>c.toDataURL()),blurPrefix:this.blurPrefix.slice(),ops:this.ops}}
 }
 
 
@@ -31412,7 +31431,8 @@ window.ArtLocalBlur=(()=>{
   if(typeof Worker==='undefined')return null;
   let worker;try{worker=E.createBlurWorker()}catch{return null;}
   const canvas=E.clone(visibleLayers()[a.layer],{willReadFrequently:true}),ctx=canvas.getContext('2d',{willReadFrequently:true}),im=ctx.getImageData(0,0,canvas.width,canvas.height);
-  const j=job={a,worker,canvas,base:new Uint8ClampedArray(im.data),sent:0,engine,roomId:room?.id,epoch:room?.canvasEpoch||0,finishing:false,revision:0};
+  const source190=E.usesDirectionBlur(a)&&!a.pixelGrid&&typeof engine?.blurSource==='function'?engine.blurSource(a.layer,window.ArtHistory?.ops?.()||engine.ops):null;
+  const j=job={a,worker,canvas,source190,base:new Uint8ClampedArray(im.data),sent:0,engine,roomId:room?.id,epoch:room?.canvasEpoch||0,finishing:false,revision:0};
   worker.onmessage=e=>{if(job!==j)return;const m=e.data;
    if(engine!==j.engine||room?.id!==j.roomId||(room?.canvasEpoch||0)!==j.epoch){dispose(j);return;}
    if(m.type==='error'){fail(j);return;}
@@ -31422,6 +31442,7 @@ window.ArtLocalBlur=(()=>{
     const a=j.a;dispose(j);
     if(!patch.data){render();return;}
     // Geometry is only a bound for locks/validation. Pixels contain the full result.
+    if(j.source190!==null)patch.source190=j.source190;
     a.blurPatch=patch;const box=E.blurPatchArea(patch);a.points=[[box.x,box.y],[box.x+box.w-1,box.y+box.h-1]];
     if(!connected||!members.has(localId)||members.get(localId).spectator){toast('接続が変わったため、ぼかしを確定できませんでした。');render();return;}
     commit(a);render();
