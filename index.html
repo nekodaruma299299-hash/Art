@@ -14200,6 +14200,29 @@ window.ArtArts=(()=>{
   }
  }
 
+ function breakInkRest(p,now){
+  p.inkRestAt=now;p.inkStillAt=now;p.inkRate=1;
+ }
+ function canRecoverInk(p,now){
+  return now>=p.inkLock&&!(p.noRegenUntil>now)&&!idolEffect(p,'silence_note',now);
+ }
+ // Host only. Resolve the extra portion after movement, attacks and damage.
+ function finishInkRest(p,now,dt,before,damaged){
+  p.inkRate=1;
+  if(damaged||p.drawing||p.dash||p.dreamBody||!p.active||p.hp<=0||
+     p.pull||p.stunnedUntil>now||p.sleepUntil>now||p.nightmareUntil>now||!p.inkTickReady){
+   breakInkRest(p,now);return
+  }
+  p.inkRestAt??=now;
+  const calmAt=p.inkRestAt+3000;
+  if(!before||Math.hypot(p.x-before.x,p.y-before.y)>.01)p.inkStillAt=now;
+  const focusAt=Math.max(calmAt,p.inkStillAt??calmAt)+1000;
+  if(now<calmAt||p.ink>=p.maxInk||!canRecoverInk(p,now))return;
+  const rate=now>=focusAt?3:1.5;
+  const base=6*(artsNightmareFor(p,now)?1/3:1);
+  p.ink=Math.min(p.maxInk,p.ink+base*dt*(rate-1));
+  if(p.ink<p.maxInk)p.inkRate=rate;
+ }
  function castUltimate(p,now,strokes=null){
   advanceConcertClock(now);
   const job=p.class;if(!ultimateArts[job]||(p.artMatter||0)<100||p.hp<=0||!p.active)return false;
@@ -14211,7 +14234,7 @@ window.ArtArts=(()=>{
   const fortPlan=job==='tank'?artsFortPlan(p,now):null;
   if(job==='tank'&&!fortPlan){p.castError='安全に敵を押し出せる場所がないため、要塞を設置できません。';return false;}
   if(p.artsBattleLog)p.artsBattleLog.ultimateUsed++;
-  p.artMatter=0;p.drawing=false;p.daydreamUntil=0;
+  breakInkRest(p,now);p.artMatter=0;p.drawing=false;p.daydreamUntil=0;
   createUltimateEvent(p,now,2200,recipient?{x:recipient.x,y:recipient.y,targetId:recipient.id}:{});
   host.ultimateAnnouncement={id:++host.seq,owner:p.id,class:job,at:now,end:now+3000};
   switch(job){
@@ -14471,7 +14494,7 @@ window.ArtArts=(()=>{
   }
   return (h>>>0).toString(36)+'-'+blocks.length;
  }
- function publicState(withImages=false){return{id:host.id,lobbyW:host.lobbyCanvas?.w||room.w,lobbyH:host.lobbyCanvas?.h||room.h,phase:host.phase,settings:host.settings,players:host.players.map(p=>({id:p.id,name:p.name,color:p.color,active:p.active,bot:p.bot})),ready:{...host.ready},equipped:{...host.equipped},stormStart:host.stormStart,celebration:host.celebration||null,teamAssignments:{...(host.teamAssignments||{})},deadline:host.deadline,now:Date.now(),fighters:host.fighters.map(p=>({id:p.id,x:p.x,y:p.y,hp:p.hp,idolStatus:p.idolStatus||{},dreamBody:p.dreamBody||0,revivePrayer:!!p.revivePrayer,maxHp:p.maxHp||100,damageDealt:p.damageDealt||0,artsBattleLog:p.artsBattleLog||null,artMatter:p.artMatter||0,crime:p.crime||0,revengeReceived:p.revengeReceived||{},divineStart:p.divineStart||0,ultimateBloodUntil:p.ultimateBloodUntil||0,ultimateNemesisUntil:p.ultimateNemesisUntil||0,ultimateTrickUntil:p.ultimateTrickUntil||0,ink:p.ink,maxInk:p.maxInk,baseMaxInk:p.baseMaxInk,baseStats:p.baseStats,confused:p.confused||0,confusedFrom:p.confusedFrom||0,lucidUntil:p.lucidUntil,anchorUntil:p.anchorUntil,linkUntil:p.linkUntil,pactUntil:p.pactUntil,fangUntil:p.fangUntil,jamUntil:p.jamUntil,slowFactorUntil:p.slowFactorUntil||0,beastUntil:p.beastUntil||0,carbuncleUntil:p.carbuncleUntil||0,attackDebuffUntil:p.attackDebuffUntil||0,stealUntil:p.stealUntil||0,mirageHiddenUntil:p.mirageHiddenUntil||0,mirageRevealAt:p.mirageRevealAt||0,trickPoisonUntil:p.trickPoisonUntil||0,sleepUntil:p.sleepUntil||0,sleepImmuneUntil:p.sleepImmuneUntil||0,daydreamUntil:p.daydreamUntil||0,regenUntil:p.regenUntil||0,nightmareUntil:p.nightmareUntil||0,ascensionUntil:p.ascensionUntil||0,blessingStacks:p.blessingStacks||0,stats:p.stats,class:p.class,skill:p.skill,skills:p.skills||[p.skill],skillIndex:p.skillIndex||0,team:p.team,facing:p.facing,artFacing:p.artFacing,artMotion:validArtsMotion(p.artMotion),killedBy:p.killedBy||null,guard:p.guard,guardAngle:p.guardAngle,guardWidth:p.guardWidth,guardX:p.guardX,guardY:p.guardY,guardRadius:p.guardRadius,iron:p.iron,reactor:p.reactor,inkLock:p.inkLock,slow:p.slow,pull:p.pull?{owner:p.pull.owner,end:p.pull.end}:null,stunnedUntil:p.stunnedUntil||0,auraUntil:p.auraUntil||0,armorHP:p.armorHP||0,armorMax:Math.max(30,p.armorMax||0,p.armorHP||0),armorUntil:p.armorUntil||0,immortalSeals:p.immortalSeals||0,immortalUntil:p.immortalUntil||0,rechargeUntil:p.rechargeUntil||0,nextSkill:Math.max(p.artCooldowns?.[p.skill]||0,p.artGlobalUntil||0),artCooldowns:{...(p.artCooldowns||{})},flash:p.flash,lastHitSeq:p.lastHitSeq||0,lastHitDamage:p.lastHitDamage||0,drawing:p.drawing,preview:p.drawing&&Date.now()-(p.previewAt||0)<600?p.preview||[]:[],summonCore:p.drawing&&Date.now()-(p.previewAt||0)<600?p.summonCore||null:null,moving:p.moving,active:p.active,inputAckAt:host.inputs[p.id]?.sentAt||0})),blocks:host.phase==='battle'&&host.stageHasBlueprint?[]:host.blocks,battleWallDamage:host.phase==='battle'&&host.stageHasBlueprint?host.blocks.slice(0,host.stageBaseCount).filter(b=>b.type==='wall'&&b.hp<b.maxHp).map(b=>[b.id,b.hp]):null,battleRuntimeWalls:host.phase==='battle'&&host.stageHasBlueprint?host.blocks.slice(host.stageBaseCount):null,battleBaseSignature:host.phase==='battle'&&host.stageHasBlueprint?host.stageLayoutSignature:null,battleBaseBlocks:host.phase==='battle'&&host.stageHasBlueprint&&host.sendStageBaseline?host.blocks.slice(0,host.stageBaseCount).map(b=>({...b,hp:b.maxHp})):null,stageSeed:host.stageSeed||0,stageRegions:host.stageRegions||[],shots:host.shots,effects:host.effects.map(e=>{const {petRoute,routeTarget,routeAt,...wire}=e;return wire}),ultimateActs:host.ultimateActs||[],ultimateAnnouncement:host.ultimateAnnouncement||null,killEvents:(host.killEvents||[]).filter(e=>Date.now()-e.at<6500),gimmicks:host.gimmicks||[],stageDrops:host.stageDrops||[],stageAudioEvents:host.stageAudioEvents||[],stageNPCs:host.stageNPCs||[],result:host.result,...(withImages?{art:host.art}:{})}}
+ function publicState(withImages=false){return{id:host.id,lobbyW:host.lobbyCanvas?.w||room.w,lobbyH:host.lobbyCanvas?.h||room.h,phase:host.phase,settings:host.settings,players:host.players.map(p=>({id:p.id,name:p.name,color:p.color,active:p.active,bot:p.bot})),ready:{...host.ready},equipped:{...host.equipped},stormStart:host.stormStart,celebration:host.celebration||null,teamAssignments:{...(host.teamAssignments||{})},deadline:host.deadline,now:Date.now(),fighters:host.fighters.map(p=>({id:p.id,x:p.x,y:p.y,hp:p.hp,idolStatus:p.idolStatus||{},dreamBody:p.dreamBody||0,revivePrayer:!!p.revivePrayer,maxHp:p.maxHp||100,damageDealt:p.damageDealt||0,artsBattleLog:p.artsBattleLog||null,artMatter:p.artMatter||0,crime:p.crime||0,revengeReceived:p.revengeReceived||{},divineStart:p.divineStart||0,ultimateBloodUntil:p.ultimateBloodUntil||0,ultimateNemesisUntil:p.ultimateNemesisUntil||0,ultimateTrickUntil:p.ultimateTrickUntil||0,ink:p.ink,inkRate:p.inkRate||1,maxInk:p.maxInk,baseMaxInk:p.baseMaxInk,baseStats:p.baseStats,confused:p.confused||0,confusedFrom:p.confusedFrom||0,lucidUntil:p.lucidUntil,anchorUntil:p.anchorUntil,linkUntil:p.linkUntil,pactUntil:p.pactUntil,fangUntil:p.fangUntil,jamUntil:p.jamUntil,slowFactorUntil:p.slowFactorUntil||0,beastUntil:p.beastUntil||0,carbuncleUntil:p.carbuncleUntil||0,attackDebuffUntil:p.attackDebuffUntil||0,stealUntil:p.stealUntil||0,mirageHiddenUntil:p.mirageHiddenUntil||0,mirageRevealAt:p.mirageRevealAt||0,trickPoisonUntil:p.trickPoisonUntil||0,sleepUntil:p.sleepUntil||0,sleepImmuneUntil:p.sleepImmuneUntil||0,daydreamUntil:p.daydreamUntil||0,regenUntil:p.regenUntil||0,nightmareUntil:p.nightmareUntil||0,ascensionUntil:p.ascensionUntil||0,blessingStacks:p.blessingStacks||0,stats:p.stats,class:p.class,skill:p.skill,skills:p.skills||[p.skill],skillIndex:p.skillIndex||0,team:p.team,facing:p.facing,artFacing:p.artFacing,artMotion:validArtsMotion(p.artMotion),killedBy:p.killedBy||null,guard:p.guard,guardAngle:p.guardAngle,guardWidth:p.guardWidth,guardX:p.guardX,guardY:p.guardY,guardRadius:p.guardRadius,iron:p.iron,reactor:p.reactor,inkLock:p.inkLock,slow:p.slow,pull:p.pull?{owner:p.pull.owner,end:p.pull.end}:null,stunnedUntil:p.stunnedUntil||0,auraUntil:p.auraUntil||0,armorHP:p.armorHP||0,armorMax:Math.max(30,p.armorMax||0,p.armorHP||0),armorUntil:p.armorUntil||0,immortalSeals:p.immortalSeals||0,immortalUntil:p.immortalUntil||0,rechargeUntil:p.rechargeUntil||0,nextSkill:Math.max(p.artCooldowns?.[p.skill]||0,p.artGlobalUntil||0),artCooldowns:{...(p.artCooldowns||{})},flash:p.flash,lastHitSeq:p.lastHitSeq||0,lastHitDamage:p.lastHitDamage||0,drawing:p.drawing,preview:p.drawing&&Date.now()-(p.previewAt||0)<600?p.preview||[]:[],summonCore:p.drawing&&Date.now()-(p.previewAt||0)<600?p.summonCore||null:null,moving:p.moving,active:p.active,inputAckAt:host.inputs[p.id]?.sentAt||0})),blocks:host.phase==='battle'&&host.stageHasBlueprint?[]:host.blocks,battleWallDamage:host.phase==='battle'&&host.stageHasBlueprint?host.blocks.slice(0,host.stageBaseCount).filter(b=>b.type==='wall'&&b.hp<b.maxHp).map(b=>[b.id,b.hp]):null,battleRuntimeWalls:host.phase==='battle'&&host.stageHasBlueprint?host.blocks.slice(host.stageBaseCount):null,battleBaseSignature:host.phase==='battle'&&host.stageHasBlueprint?host.stageLayoutSignature:null,battleBaseBlocks:host.phase==='battle'&&host.stageHasBlueprint&&host.sendStageBaseline?host.blocks.slice(0,host.stageBaseCount).map(b=>({...b,hp:b.maxHp})):null,stageSeed:host.stageSeed||0,stageRegions:host.stageRegions||[],shots:host.shots,effects:host.effects.map(e=>{const {petRoute,routeTarget,routeAt,...wire}=e;return wire}),ultimateActs:host.ultimateActs||[],ultimateAnnouncement:host.ultimateAnnouncement||null,killEvents:(host.killEvents||[]).filter(e=>Date.now()-e.at<6500),gimmicks:host.gimmicks||[],stageDrops:host.stageDrops||[],stageAudioEvents:host.stageAudioEvents||[],stageNPCs:host.stageNPCs||[],result:host.result,...(withImages?{art:host.art}:{})}}
  const artsLastSent=new WeakMap();
  function sendAll(withImages=false){
   if(!host||!isHost)return;
@@ -14982,7 +15005,7 @@ window.ArtArts=(()=>{
  if(!source?.counterReflectTrue)target.armorHP=shield-absorbed;
  // Resistance values were determined before the lethal-hit check above.
  if(absorbed>0&&target.class==='tank'){addArtMatter(target,absorbed/3);artsMatterCombatBonus(target,'armor',now,4/3,800);}
- const actual=Math.min(target.hp,source?.counterReflectTrue?raw:expected),impact=actual+absorbed;target.hp-=actual;
+ const actual=Math.min(target.hp,source?.counterReflectTrue?raw:expected),impact=actual+absorbed;target.hp-=actual;if(actual>0)breakInkRest(target,now);
  if(target.artsBattleLog)target.artsBattleLog.damageTaken+=actual;
  if(actual>.001){
   const poison=!!(source&&(source.poison===true||source.type==='trickMine'&&source.owner===target.trickPoisonOwner));
@@ -15626,7 +15649,7 @@ function lineClear(a,b){const steps=Math.ceil(R.dist(a,b)/10);for(let i=1;i<step
  if(shape.type==='trick_mine'&&R.blocked(p.x+shape.x,p.y+shape.y,host.blocks,R.R)){p.castError='障害物の上には地雷を設置できません。';return false;}
  if(shape.type==='summon'&&host.effects.filter(v=>v.type==='summonBody'&&v.owner===id&&v.hp>0&&v.end>now).length>=2){p.castError='ペットは同時に2体まで召喚できます。';return false}
  if(m.class==='idol'&&!validateIdolCast(p,shape,now))return false;
- const sizeFactor=artsSizeFactor(shape),sizeArea=artsSizeArea(shape),sizeBuff=artsSingleFactor(shape);const basicArt=['guard','slash','magic'].includes(shape.type);const rawInkCost=m.expansion?m.fixedCost:m.class?Math.ceil(R.cost(shape)*R.clamp(.88+(sizeFactor-1)*.7,.80,1.45)):R.cost(shape);const silenceTax=m.class&&idolEffect(p,'silence_note',now)?.tax?10:0;const cost=p.dreamOrigin?0:silenceTax+(m.fixedCost==null?Math.min(rawInkCost,Math.max(1,Math.floor(p.maxInk*.88))):rawInkCost),readyAt=basicArt?0:Math.max(p.nextCast||0,m.class?p.artGlobalUntil||0:0,p.artCooldowns?.[shape.type]||0);if(readyAt>now){p.castError='再使用まであと '+Math.ceil((readyAt-now)/100)/10+'秒です。';return false}if(shape.type==='blood_pact'&&p.hp<=8){p.castError='HPが9以上必要です。';return false}if(shape.type==='blood_slash'&&p.hp<=25){p.castError='HPが26以上必要です。';return false}if(p.ink<cost){p.castError='インク不足です（必要 '+cost+' / 現在 '+Math.floor(p.ink)+'）。'+(m.expansion?'':'小さめに描くと消費が減ります。');return false}p.ink-=cost;if(silenceTax)p.idolStatus.silence_note.tax=false;
+ const sizeFactor=artsSizeFactor(shape),sizeArea=artsSizeArea(shape),sizeBuff=artsSingleFactor(shape);const basicArt=['guard','slash','magic'].includes(shape.type);const rawInkCost=m.expansion?m.fixedCost:m.class?Math.ceil(R.cost(shape)*R.clamp(.88+(sizeFactor-1)*.7,.80,1.45)):R.cost(shape);const silenceTax=m.class&&idolEffect(p,'silence_note',now)?.tax?10:0;const cost=p.dreamOrigin?0:silenceTax+(m.fixedCost==null?Math.min(rawInkCost,Math.max(1,Math.floor(p.maxInk*.88))):rawInkCost),readyAt=basicArt?0:Math.max(p.nextCast||0,m.class?p.artGlobalUntil||0:0,p.artCooldowns?.[shape.type]||0);if(readyAt>now){p.castError='再使用まであと '+Math.ceil((readyAt-now)/100)/10+'秒です。';return false}if(shape.type==='blood_pact'&&p.hp<=8){p.castError='HPが9以上必要です。';return false}if(shape.type==='blood_slash'&&p.hp<=25){p.castError='HPが26以上必要です。';return false}if(p.ink<cost){p.castError='インク不足です（必要 '+cost+' / 現在 '+Math.floor(p.ink)+'）。'+(m.expansion?'':'小さめに描くと消費が減ります。');return false}breakInkRest(p,now);p.ink-=cost;if(silenceTax)p.idolStatus.silence_note.tax=false;
  if(p.artsBattleLog){p.artsBattleLog.inkSpent+=cost;if(m.class)p.artsBattleLog.skillsUsed++;if(shape.type==='guard')p.artsBattleLog.guardUses++;}
  // Magician: earn Art Matter for the ink paid by successful class arts, not HP damage.
  // Basic Guard/Slash/Magic and the ultimate itself do not grant cast matter.
@@ -15780,8 +15803,8 @@ function lineClear(a,b){const steps=Math.ceil(R.dist(a,b)/10);for(let i=1;i<step
  if(m.type==='gameArtsReady'&&['create','collect'].includes(host.phase)&&!host.ready[id]){acceptArt(id,m.image,m.drawingPaths,m.artFacing,m.artMotion);return true}
  if(m.type==='gameArtsEquip'&&host.phase==='equip'){const a=host.art[id];if(a){const pool=R.skills(a.class),picked=[...(Array.isArray(m.skills)?m.skills:[])].map(k=>k==='pack_command'?'summon_bird':k).filter((k,i,self)=>pool.includes(k)&&self.indexOf(k)===i).slice(0,host.settings.skillSlots);if(picked.length===host.settings.skillSlots){a.skills=picked;a.skill=picked[0]||null;host.equipped[id]=true;sendAll(true);if(host.players.filter(p=>p.active).every(p=>host.equipped[p.id]))startBattle()}}return true}
  if(host.phase!=='battle'||migrationOut)return true;const f=host.fighters.find(p=>p.id===id);if(!f||f.hp<=0||!f.active)return true;if(f.lucidUntil>Date.now())clearArtAilments(f);if(f.pull||f.stunnedUntil>Date.now()||f.sleepUntil>Date.now()){f.drawing=false;f.preview=[];delete host.inputs[id];if(m.type==='gameArtsCast'){const reply={type:'gameArtsFeedback',text:'行動不能中は発動できません。',ok:false};if(id===localId)receive(reply);else sendWire(connections.get(id),reply)}return true;}
- if(m.type==='gameArtsInput'&&Number.isFinite(m.x)&&Number.isFinite(m.y)){const l=Math.max(1,Math.hypot(m.x,m.y));host.inputs[id]={x:m.x/l,y:m.y/l,at:Date.now(),sentAt:Number.isFinite(m.sentAt)?m.sentAt:0};if(m.drawing&&!f.drawing){f.drawing=true;f.drawSince=Date.now()}else if(!m.drawing)f.drawing=false;f.preview=f.drawing&&R.valid(m.preview)&&m.preview.reduce((n,s)=>n+s.length,0)<=256?m.preview.map(s=>s.map(p=>({x:p.x,y:p.y}))):[];f.summonCore=f.drawing&&m.summonCore&&Number.isFinite(m.summonCore.x)&&Number.isFinite(m.summonCore.y)&&Math.abs(m.summonCore.x)<=R.W&&Math.abs(m.summonCore.y)<=R.H?{x:m.summonCore.x,y:m.summonCore.y}:null;f.previewAt=Date.now();return true}
- if(m.type==='gameArtsCast'){if(Date.now()-(f.lastAttempt||0)<120)return true;f.lastAttempt=Date.now();const valid=R.valid(m.strokes),outside=valid&&!R.inRange({strokes:m.strokes},f.stats);const result=valid&&!outside?resolveArtsInput(m.strokes,f):{};const ult=result.ultimate;
+ if(m.type==='gameArtsInput'&&Number.isFinite(m.x)&&Number.isFinite(m.y)){const l=Math.max(1,Math.hypot(m.x,m.y));host.inputs[id]={x:m.x/l,y:m.y/l,at:Date.now(),sentAt:Number.isFinite(m.sentAt)?m.sentAt:0};if(m.drawing||f.drawing)breakInkRest(f,Date.now());if(m.drawing&&!f.drawing){f.drawing=true;f.drawSince=Date.now()}else if(!m.drawing)f.drawing=false;f.preview=f.drawing&&R.valid(m.preview)&&m.preview.reduce((n,s)=>n+s.length,0)<=256?m.preview.map(s=>s.map(p=>({x:p.x,y:p.y}))):[];f.summonCore=f.drawing&&m.summonCore&&Number.isFinite(m.summonCore.x)&&Number.isFinite(m.summonCore.y)&&Math.abs(m.summonCore.x)<=R.W&&Math.abs(m.summonCore.y)<=R.H?{x:m.summonCore.x,y:m.summonCore.y}:null;f.previewAt=Date.now();return true}
+ if(m.type==='gameArtsCast'){if(Date.now()-(f.lastAttempt||0)<120)return true;f.lastAttempt=Date.now();const valid=R.valid(m.strokes);if(valid)breakInkRest(f,f.lastAttempt);const outside=valid&&!R.inRange({strokes:m.strokes},f.stats);const result=valid&&!outside?resolveArtsInput(m.strokes,f):{};const ult=result.ultimate;
  if(ult){f.castError='';const ok=castUltimate(f,Date.now(),m.strokes);const reply={type:'gameArtsFeedback',text:ok?'必殺技発動！ '+ultimateArts[ult].name:(f.castError||'今は必殺技を発動できません。'),ok};if(id===localId)receive(reply);else sendWire(connections.get(id),reply);f.drawing=false;sendAll();return true;}
  if(result.nearMiss){
   const reply={type:'gameArtsFeedback',text:'必殺技の図形が少し違います。ゲージとインクは消費しません。',ok:false};
@@ -16274,7 +16297,7 @@ function lineClear(a,b){const steps=Math.ceil(R.dist(a,b)/10);for(let i=1;i<step
  const hpBefore=new Map(host.fighters.map(p=>[p.id,p.hp]));
  const posBefore=new Map(host.fighters.map(p=>[p.id,{x:p.x,y:p.y}]));
  host._artsHealthTickActive=true;
- for(const p of host.fighters){p._artsAccountedDamage=0;p._artsHpPickupThisTick=0;}
+ for(const p of host.fighters){p.inkTickReady=false;p._artsAccountedDamage=0;p._artsHpPickupThisTick=0;}
  for(const p of host.fighters)if(p.dreamOrigin){
   const body=host.effects.find(e=>e.id===p.dreamBody);
   if(!p.active){wakeDream(p,0,now);continue}
@@ -16299,7 +16322,7 @@ function lineClear(a,b){const steps=Math.ceil(R.dist(a,b)/10);for(let i=1;i<step
    if(p.ink>=maxInk-.001){p.ink=maxInk;p.sleepUntil=0;p.sleepFieldSource=0;p.sleepFieldUntil=Math.max(now+900,...host.effects.filter(e=>e.type==='sleepField'&&e.end>now&&R.dist(p,e)<=e.r+R.R).map(e=>e.end));}
   }
   if(p.stunnedUntil>now||p.sleepUntil>now){p.dash=null;p.guard=0;p.drawing=false;p.preview=[];p.moving=false;continue}if(player.bot)input=practiceBotInput(p,now);
- if(now>=p.inkLock&&!(p.noRegenUntil>now)&&!idolEffect(p,'silence_note',now))p.ink=Math.min(Math.max(p.ink,p.maxInk),p.ink+dt*6*(artsNightmareFor(p,now)?1/3:1));if(p.drawing&&now-(p.drawSince||now)>12000)p.drawing=false;
+ p.inkTickReady=true;if(canRecoverInk(p,now))p.ink=Math.min(Math.max(p.ink,p.maxInk),p.ink+dt*6*(artsNightmareFor(p,now)?1/3:1));if(p.drawing&&now-(p.drawSince||now)>12000)p.drawing=false;
  if(p.nightmareUntil>now){p.dash=null;p.moving=false;continue;}
  // Once the soul reaches the vortex core it cannot escape by raw movement speed.
  if(host.effects.some(e=>e.type==='soul_eater'&&e.end>now&&e.trappedIds?.includes(p.id))){p.dash=null;p.moving=false;continue;}
@@ -16458,6 +16481,7 @@ artsFortAreaHit(owner,e,now);   }for(const p of artsEnemyHitTargets(owner,now)){
   const otherDamage=Math.max(0,-delta-handled+berries);
   const otherHeal=Math.max(0,delta+handled-berries);
   if(p.artsBattleLog){p.artsBattleLog.damageTaken+=otherDamage;p.artsBattleLog.healingReceived+=otherHeal;const prev=posBefore.get(p.id);if(prev&&p.active)p.artsBattleLog.distance+=Math.hypot(p.x-prev.x,p.y-prev.y);}
+  finishInkRest(p,now,dt,posBefore.get(p.id),otherDamage>.001);
   if(otherDamage>.001)showArtsNumber(p,'damage',otherDamage,now);
   if(otherHeal>.001)showArtsNumber(p,'heal',otherHeal,now);
   // Also catch direct HP drains (life steal, soul siphon), storm and self-drain.
@@ -16806,7 +16830,10 @@ artsFortAreaHit(owner,e,now);   }for(const p of artsEnemyHitTargets(owner,now)){
    '<p style="font-size:12px;color:#536171;margin:14px 0 0">最大100まで貯まり、必殺技を発動すると0に戻ります。実際のダメージ・回復量や発動状況で増加量は変わります。</p>';
   modal('アートマターの貯め方',body);
  }
- function vitalsHTML(p){const maxHp=p.maxHp||100,hp=Math.max(0,Math.ceil(p.hp)),max=Math.max(1,p.maxInk),ink=Math.max(0,Math.floor(p.ink));return '<div class="arts-vitals">'+'<div class="arts-meter hp'+(hp<=25?' low':'')+'"><label>HP <b>'+hp+' / '+Math.round(maxHp)+'</b>'+(p.regenUntil>Date.now()?' <span style="color:#299f72">✚ 再生 '+Math.ceil((p.regenUntil-Date.now())/1000)+'秒</span>':'')+'</label><progress max="'+maxHp+'" value="'+hp+'" aria-label="HP"></progress>'+((p.armorHP||0)>0?'<span class="arts-armor-indicator">◆ 装甲 <b>'+Math.ceil(p.armorHP)+'</b></span>':'')+'</div><div class="arts-meter ink"><label>インク <b>'+(p.dreamBody?'∞':ink+' / '+Math.round(max)+(ink>max?'（上限超過）':''))+'</b></label><progress max="'+Math.max(max,ink)+'" value="'+ink+'" aria-label="インク"></progress></div>'+ultimateHudHTML(p)+'</div>'}
+ function vitalsHTML(p){
+ const rate=p.dreamBody||p.ink>=p.maxInk?1:p.inkRate;
+ const badge=rate===3?'集中回復 ×3':rate===1.5?'回復中 ×1.5':'';
+ const maxHp=p.maxHp||100,hp=Math.max(0,Math.ceil(p.hp)),max=Math.max(1,p.maxInk),ink=Math.max(0,Math.floor(p.ink));return '<div class="arts-vitals">'+'<div class="arts-meter hp'+(hp<=25?' low':'')+'"><label>HP <b>'+hp+' / '+Math.round(maxHp)+'</b>'+(p.regenUntil>Date.now()?' <span style="color:#299f72">✚ 再生 '+Math.ceil((p.regenUntil-Date.now())/1000)+'秒</span>':'')+'</label><progress max="'+maxHp+'" value="'+hp+'" aria-label="HP"></progress>'+((p.armorHP||0)>0?'<span class="arts-armor-indicator">◆ 装甲 <b>'+Math.ceil(p.armorHP)+'</b></span>':'')+'</div><div class="arts-meter ink'+(badge?(rate===3?' focused':' resting'):'')+'"><label>インク <b>'+(p.dreamBody?'∞':ink+' / '+Math.round(max)+(ink>max?'（上限超過）':''))+'</b></label><progress max="'+Math.max(max,ink)+'" value="'+ink+'" aria-label="インク"></progress>'+(badge?'<span class="ink-rate">'+badge+'</span>':'')+'</div>'+ultimateHudHTML(p)+'</div>'}
  const artsSkillBrief={
   uptempo:'図形に最も近い1体（自分・敵・味方）の移動速度を10秒間アップ。',crescendo:'図形に最も近い敵味方1体の攻撃力と攻撃射程が段階的に上がる。',harmony_veil:'図形に最も近い敵味方1体のダメージと吹き飛ばしを軽減。',dissonance:'周囲の敵の攻撃力を下げ、少し押し戻す。',offbeat:'周囲の敵を減速させ、ときどき足取りを乱す。',silence_note:'敵1体の自然インク回復を止め、次のスキルの消費を増やす。',live_fever:'観客が多いほど、自分の攻撃力と移動速度が上がる。',echo_speaker:'味方のアートマターを増やすスピーカーを設置。',
   "guard": "盾を描いて、正面からの攻撃を防ぐ。",
@@ -29830,6 +29857,11 @@ body.artopia-image-cursor.art-cursor-brush-linked #studio :is(#viewport,#canvasS
 #artsHUD .arts-meter{min-width:0!important;display:flex!important;flex-direction:column!important;gap:3px!important;--meter-color:#7ab7d6}
 #artsHUD .arts-meter.hp{--meter-color:#5ccd88!important}
 #artsHUD .arts-meter.ink{--meter-color:#56b6ed!important}
+#artsHUD .arts-meter.ink.resting{--meter-color:#64e5ff!important}
+#artsHUD .arts-meter.ink.focused{--meter-color:#62ffd1!important}
+#artsHUD .ink-rate{color:var(--meter-color);font-size:clamp(9px,1.2vw,12px);font-weight:700;line-height:1.2;text-align:center}
+#artsHUD .ink.resting progress{box-shadow:0 0 5px #64e5ff99!important}
+#artsHUD .ink.focused progress{box-shadow:0 0 9px #62ffd1cc!important}
 #artsHUD .arts-meter.matter{--meter-color:#a26ad9!important}
 #artsHUD .arts-meter.armor{grid-column:1/-1;--meter-color:#b7cad7!important}
 #artsHUD .arts-meter label{display:flex!important;flex-wrap:wrap!important;justify-content:space-between!important;gap:2px 6px!important;white-space:normal!important;color:#f4f7ff!important;font-size:clamp(10px,1.3vw,14px)!important;line-height:1.35!important;margin:0!important}
