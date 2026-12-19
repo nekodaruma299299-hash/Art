@@ -31801,6 +31801,20 @@ dialog.ops190 .rolePick190 strong{margin-left:8px}
 .titleDelivery190 button{border:0;border-radius:14px;min-height:46px;padding:10px 12px;font-size:15px;font-weight:bold;background:#edf3f6;color:#354e64;flex:1 0 auto}
 .titleDelivery190 button.primary{flex-grow:2;background:#106c78;color:#fff}
 @media(min-height:550px){.titleDelivery190 .deliveryFoot{position:sticky;bottom:0}}
+</style><style>
+dialog.ops190 .playerControl190{margin:12px 0}
+#roomSocialActions button[data-ops-player],.as-buttons button[data-ops-player]{background:#145861;color:#fff;border:1px solid #145861;border-radius:12px;min-height:44px;font-weight:700}
+dialog.ops190 article.playerLimit190{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:13px;border:1px solid #d5e7e5;background:#f6fafb;margin:9px 0}
+dialog.ops190 .playerLimit190>div:first-child{flex:1 1 168px;min-width:0}
+dialog.ops190 .playerLimit190>div:last-child{display:flex;flex-wrap:wrap;gap:6px}
+dialog.ops190 .playerLimit190 strong{color:#154e53;font-size:16px}
+dialog.ops190 .playerLimit190 small{display:block;line-height:1.5;margin-top:3px}
+dialog.ops190 .playerLimit190 .limitActive190{font-weight:700;color:#a13c20}
+dialog.ops190 .playerLimit190 button{margin:0;min-height:44px}
+dialog.ops190 article.playerLimit190[data-control=ban]{border-color:#edced0;background:#fff7f7}
+dialog.ops190 article.playerLimit190[data-control=ban] strong{color:#9e303d}
+dialog.ops190 .playerLimit190 button.opDanger{background:#a33542;color:white;border-color:#a33542}
+dialog.ops190 nav.opNav button{min-width:0;white-space:normal;line-height:1.35}
 </style><script>window.ArtOps190=(()=>{
  const path='artopia_ops_v1/',stamp={'.sv':'timestamp'};
  const text={sexual:'性的な表現',violence:'暴力・流血',abuse:'嫌がらせ',rights:'権利の侵害',other:'その他'};
@@ -31900,7 +31914,7 @@ dialog.ops190 .rolePick190 strong{margin-left:8px}
   const e={at:stamp,by:s.uid,reason:why,id},log={at:stamp,by:s.uid,kind,target,reason:why};
   const patch=build(e);patch[path+'logs/'+id]=log;
   if(recipient)patch[path+'mail/'+key(recipient)+'/'+id]={...e,kind,target};
-  await s.db.ref().update(patch);s.ok();alert('記録しました。')
+  await s.db.ref().update(patch);s.ok();alert(kind==='proposeBan'?'追放を申請しました。別の管理人以上が承認するまで追放は実行されません。':'記録しました。')
  }
  function until(s,unlimited=false){
   const max=[0,30,1440,10080,43200,0][s.level],full=unlimited||s.owner;
@@ -32017,19 +32031,46 @@ dialog.ops190 .rolePick190 strong{margin-left:8px}
  }
  async function profile(el,u,short=false){
   const s=await session();if(!el)return;const row=tag('div');if(short)el.append(row);else{row.className='apRoles';el.querySelector('h3')?.after(row)}await badgeList(row,s,u,short);
-  if(!short){const row=tag('div');row.className='apRoles';el.append(row);button(row,'通報・運営への連絡',()=>send(s,'inbox',u));button(row,'運営へ報告',()=>send(s,'abuse',u));if(manager()||rank(grants)>0)button(row,'プレイヤー管理',async()=>member(await context(),u))}
+  if(!short){const row=tag('div');row.className='apRoles';el.append(row);button(row,'通報・運営への連絡',()=>send(s,'inbox',u));button(row,'運営へ報告',()=>send(s,'abuse',u))}
+ }
+ const playerActions190=[
+  ['online',0,'アカウントロック','オンライン利用を停止します。','ロックする'],
+  ['chat',7,'チャット禁止','メッセージの送信を制限します。','禁止する'],
+  ['ban',0,'永久追放','オンライン利用を無期限で停止します。データは残ります。','永久追放'],
+  ['warn',5,'警告','本人に理由を添えて通知します。','警告を送る'],
+  ['room',9,'入室禁止','部屋への参加を制限します。','禁止する'],
+  ['draw',12,'描画禁止','共有キャンバスへの描画を制限します。','禁止する'],
+  ['post',0,'美術館への投稿禁止','美術館への投稿を制限します。','禁止する'],
+  ['gallery',0,'絵画展の非表示','公開中の作品をまとめて隠します。','全作品を非表示'],
+  ['profile',10,'プロフィールの非表示','名前やアイコンの表示を制限します。','非表示にする']
+ ];
+ function mayManage190(s){return s.can(2,6)||s.can(2,13)||playerActions190.some(([k,n])=>s.can(k==='ban'?3:2,n))}
+ async function lowerRank190(s,u){
+  s.ok();if(!s.level||s.uid===u||u==='D8Z6XiO0LzbfMHbemR7MdJQ6LiC2')return false;
+  const v=await get(s.ref('pins/'+key(u)));s.ok();return s.level>rank(v)
  }
  async function mountAppointment(el,u){
-  if(!el||!u)return;const s=await context();if(!el.isConnected||u===s.uid||!s.can(2))return;
-  if(el.querySelector('[data-ops-appointment]'))return;
-  const b=button(el,'役職管理・任命',async()=>{const fresh=await context();if(!fresh.can(2)||fresh.uid===u)msg('任命権限がありません。');await member(fresh,u,true)});
-  b.dataset.opsAppointment='1';b.type='button';
+  if(!el||!u||!el.isConnected)return;
+  const s=await context();if(!mayManage190(s)||!await lowerRank190(s,u)||!el.isConnected||el.querySelector('[data-ops-player]'))return;
+  async function open(roles){
+   const fresh=await context();
+   if(!el.isConnected||fresh.uid!==s.uid||!mayManage190(fresh)||(roles&&!fresh.can(2)))msg('操作権限を確認できませんでした。');
+   await member(fresh,u,roles,'',true)
+  }
+  const manage=button(el,'プレイヤー管理',()=>open(false));manage.dataset.opsPlayer='1';
+  if(s.can(2))button(el,'役職管理・任命',()=>open(true)).dataset.opsAppointment='1'
  }
- async function member(s,u,appointmentOnly=false,preferred=""){
+ async function member(s,u,appointmentOnly=false,preferred="",direct=false){
   key(u);const p=await get(s.db.ref(S+'profiles/'+u));if(!p)msg('プレイヤーを確認できません。');
-  const d=panel(appointmentOnly?'役職管理・任命：'+p.name:p.name);d.append(tag('small',p.friendCode+'　'+u));await badgeList(d,s,u);
-  if(u===s.uid||!s.level)return;
-  const [roles,limitsPage,history]=appointmentOnly?[d]:s.can(2)?pages(d,['役職・称号','利用制限','対応履歴']):[null,d,d];
+  const permitted=await lowerRank190(s,u);
+  if(!permitted&&direct)msg('自分自身、同格・上位の相手は管理できません。');
+  const d=panel((appointmentOnly?'役職管理・任命：':direct?'プレイヤー管理：':'')+p.name);d.append(tag('small',p.friendCode+'　'+u));await badgeList(d,s,u);
+  if(!permitted||!mayManage190(s)){d.append(tag('p','このプレイヤーに対して行える管理操作はありません。'));return}
+  const first=direct&&!appointmentOnly;
+  const parts=appointmentOnly?[d]:s.can(2)?pages(d,first?['利用制限・警告','役職・称号','対応履歴']:['役職・称号','利用制限','対応履歴']):[null,d,d];
+  const [roles,limitsPage,history]=first&&s.can(2)?[parts[1],parts[0],parts[2]]:parts;
+  const tools=appointmentOnly?null:tag('div');
+  if(tools){tools.className='playerControl190';limitsPage.append(tools)}
   if(s.can(2)){
    const d=roles;d.append(tag('h3','役職・称号を選択'));
    if(!appointmentOnly)button(limitsPage,'作品ごとの非公開を解除',async()=>{const a=panel('公開制限');for(const [id,x] of entries(await get(s.ref('privateArt/'+u))))if(active(x))button(a,id+' '+x.reason,()=>act(s,'privateArt',id,ask('解除する理由'),e=>({[path+'privateArt/'+u+'/'+id]:{...e,level:s.level,until:0}}),u))});
@@ -32067,20 +32108,41 @@ dialog.ops190 .rolePick190 strong{margin-left:8px}
   }
   if(appointmentOnly)return;
   if(s.can(2,6)||s.can(2,13))button(history,'通知・対応履歴を見る',async()=>{const a=panel('対応履歴');for(const [,v] of entries(await get(s.ref('mail/'+u))).reverse())card(a,label(v.kind),time(v.at),v.reason)});
-  for(const [k,n] of entries({chat:7,room:9,profile:10,draw:12,gallery:0,post:0,online:0,warn:5,ban:0})){
-   if(!s.can(k==='ban'?3:2,n))continue;
-   const c=card(limitsPage,labels[k]);c.className='opAction';for(const undo of [false,true]){
-    if(undo&&(k==='warn'||k==='ban'&&!s.owner))continue;
-    const proposal=k==='ban'&&!s.owner,t=undo?'解除':proposal?'追放を申請':k==='warn'?'警告を送る':k==='ban'?'永久追放':'制限する';
-    const action=button(c,k==='gallery'&&!undo?'全作品を非表示':t,async()=>{
-     const choice=await decision(s,action.textContent,p.name+'　'+labels[k],'',!undo&&!['warn','ban'].includes(k),s.can(2)&&['profile','gallery'].includes(k),!undo);
-     if(!choice)return;
-     const exp=undo||k==='warn'?0:k==='ban'?end:choice.exp,why=choice.why;
-     if(k==='ban'&&!undo&&!confirm(p.name+'　'+t+'を実行しますか？'))return;
-     await act(s,proposal?'proposeBan':k,u,why,e=>({...(k==='profile'?{[path+'profileMask/'+u]:exp}:{}),[path+(proposal?'proposals/'+u:'state/'+u+'/'+k)]:{...e,level:s.level,...(proposal?{}:{until:exp})}}),proposal?'':u)
-    });if(!undo&&['ban','online','gallery'].includes(k))action.className='opDanger'
+  const targetName=p.name+'（'+p.friendCode+'）';
+  const actions=playerActions190.filter(([k,n])=>s.can(k==='ban'?3:2,n));
+  if(!actions.length)return;
+  const canRead=s.can(2,6)||s.can(2,13);
+  async function renderControls190(){
+   const state=canRead?await get(s.ref('state/'+u)):null;
+   s.ok();if(!d.isConnected)return;tools.textContent='';
+   tools.append(tag('small','この操作はアートピア全体に適用されます。理由は本人に通知され、運営の記録に残ります。'));
+   for(const [k,n,title,desc,verb] of actions){
+    const proposal=k==='ban'&&!s.owner,record=state?.[k],live=active(record);
+    const c=tag('article'),info=tag('div'),buttons=tag('div');c.className='playerLimit190';c.dataset.control=k;
+    info.append(tag('strong',title),tag('small',proposal?'別の管理人以上の承認が必要です。':desc));
+    if(live){const line=tag('small','制限中 ・ '+time(record.until)+(record.until<end?' まで':''));line.className='limitActive190';info.append(line)}
+    c.append(info,buttons);tools.append(c);
+    if(live&&record.level>s.level){buttons.append(tag('small','上位者が設定中'));continue}
+    for(const undo of [false,true]){
+     if(undo&&(k==='warn'||proposal||(canRead&&!live)))continue;
+     if(!undo&&live&&k==='ban')continue;
+     const t=undo?'解除':proposal?'追放を申請':live?'期間を変更':verb;
+     const b=button(buttons,t,async()=>{
+      const prompt=undo?title+'を解除':proposal?'永久追放を申請':title;
+      const choice=await decision(s,prompt,targetName+'　'+(undo?'現在の制限を解除します。':proposal?'別の管理人以上の承認後に適用されます。':desc),'',!undo&&!['warn','ban'].includes(k),s.can(2)&&['profile','gallery'].includes(k),!undo);
+      if(!choice||!d.isConnected)return;
+      const exp=undo||k==='warn'?0:k==='ban'?end:choice.exp,why=choice.why;
+      if(!undo&&['ban','online'].includes(k)&&!confirm(targetName+' に対して「'+prompt+'」を実行しますか？\n'+(proposal?'申請後、別の管理人以上が審査します。':'期間　'+time(exp))+'\n理由　'+why))return;
+      const fresh=await context();
+      if(fresh.uid!==s.uid||fresh.level!==s.level||!fresh.can(k==='ban'?3:2,n)||!await lowerRank190(fresh,u))msg('権限が変更されました。管理画面を開き直してください。');
+      await act(fresh,proposal?'proposeBan':k,u,why,e=>({...(k==='profile'?{[path+'profileMask/'+u]:exp}:{}),[path+(proposal?'proposals/'+u:'state/'+u+'/'+k)]:{...e,level:fresh.level,...(proposal?{}:{until:exp})}}),proposal?'':u);
+      if(d.open)await renderControls190()
+     });
+     if(!undo&&['ban','online'].includes(k))b.className='opDanger'
+    }
    }
   }
+  await renderControls190()
  }
  async function list(s,k,title){
   const d=panel(title),v=await get(s.ref(k));
@@ -32220,7 +32282,7 @@ dialog.ops190 .rolePick190 strong{margin-left:8px}
   const s=await session();key(u);
   const role=tag('div');role.className='apRoles';area.before(role);
   badgeList(role,s,u).catch(()=>role.append(tag('small','役職を読み込めませんでした。')));
-  if(manager())button(area,'プレイヤー管理',async()=>member(await context(),u));
+
   if(state.blocked){target.textContent='ブロック中です。';return}
   const base=s.db.ref(S+'galleryShowcase190/'+u);
   let denied=false;const parts=await Promise.all((state.friend?['public','friends']:['public']).map(async audience=>{
