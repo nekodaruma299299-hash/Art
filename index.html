@@ -16852,8 +16852,8 @@ artsFortAreaHit(owner,e,now);   }for(const p of artsEnemyHitTargets(owner,now)){
  }
  function vitalsHTML(p){
  const rate=p.dreamBody||p.ink>=p.maxInk?1:p.inkRate;
- const badge=rate===3?'集中回復 ×3':rate===1.5?'回復中 ×1.5':'';
- const maxHp=p.maxHp||100,hp=Math.max(0,Math.ceil(p.hp)),max=Math.max(1,p.maxInk),ink=Math.max(0,Math.floor(p.ink));return '<div class="arts-vitals">'+'<div class="arts-meter hp'+(hp<=25?' low':'')+'"><label>HP <b>'+hp+' / '+Math.round(maxHp)+'</b>'+(p.regenUntil>Date.now()?' <span style="color:#299f72">✚ 再生 '+Math.ceil((p.regenUntil-Date.now())/1000)+'秒</span>':'')+'</label><progress max="'+maxHp+'" value="'+hp+'" aria-label="HP"></progress>'+((p.armorHP||0)>0?'<span class="arts-armor-indicator">◆ 装甲 <b>'+Math.ceil(p.armorHP)+'</b></span>':'')+'</div><div class="arts-meter ink'+(badge?(rate===3?' focused':' resting'):'')+'"><label>インク <b>'+(p.dreamBody?'∞':ink+' / '+Math.round(max)+(ink>max?'（上限超過）':''))+'</b></label><progress max="'+Math.max(max,ink)+'" value="'+ink+'" aria-label="インク"></progress>'+(badge?'<span class="ink-rate">'+badge+'</span>':'')+'</div>'+ultimateHudHTML(p)+'</div>'}
+ const inkClass=rate===3?' focused':rate===1.5?' resting':'';
+ const maxHp=p.maxHp||100,hp=Math.max(0,Math.ceil(p.hp)),max=Math.max(1,p.maxInk),ink=Math.max(0,Math.floor(p.ink));return '<div class="arts-vitals">'+'<div class="arts-meter hp'+(hp<=25?' low':'')+'"><label>HP <b>'+hp+' / '+Math.round(maxHp)+'</b>'+(p.regenUntil>Date.now()?' <span style="color:#299f72">✚ 再生 '+Math.ceil((p.regenUntil-Date.now())/1000)+'秒</span>':'')+'</label><progress max="'+maxHp+'" value="'+hp+'" aria-label="HP"></progress>'+((p.armorHP||0)>0?'<span class="arts-armor-indicator">◆ 装甲 <b>'+Math.ceil(p.armorHP)+'</b></span>':'')+'</div><div class="arts-meter ink'+inkClass+'"><label>インク <b>'+(p.dreamBody?'∞':ink+' / '+Math.round(max)+(ink>max?'（上限超過）':''))+'</b></label><progress max="'+Math.max(max,ink)+'" value="'+ink+'" aria-label="インク"></progress></div>'+ultimateHudHTML(p)+'</div>'}
  const artsSkillBrief={
   uptempo:'図形に最も近い1体（自分・敵・味方）の移動速度を10秒間アップ。',crescendo:'図形に最も近い敵味方1体の攻撃力と攻撃射程が段階的に上がる。',harmony_veil:'図形に最も近い敵味方1体のダメージと吹き飛ばしを軽減。',dissonance:'周囲の敵の攻撃力を下げ、少し押し戻す。',offbeat:'周囲の敵を減速させ、ときどき足取りを乱す。',silence_note:'敵1体の自然インク回復を止め、次のスキルの消費を増やす。',live_fever:'観客が多いほど、自分の攻撃力と移動速度が上がる。',echo_speaker:'味方のアートマターを増やすスピーカーを設置。',
   "guard": "盾を描いて、正面からの攻撃を防ぐ。",
@@ -29879,9 +29879,6 @@ body.artopia-image-cursor.art-cursor-brush-linked #studio :is(#viewport,#canvasS
 #artsHUD .arts-meter.ink{--meter-color:#56b6ed!important}
 #artsHUD .arts-meter.ink.resting{--meter-color:#64e5ff!important}
 #artsHUD .arts-meter.ink.focused{--meter-color:#62ffd1!important}
-#artsHUD .ink-rate{color:var(--meter-color);font-size:clamp(9px,1.2vw,12px);font-weight:700;line-height:1.2;text-align:center}
-#artsHUD .ink.resting progress{box-shadow:0 0 5px #64e5ff99!important}
-#artsHUD .ink.focused progress{box-shadow:0 0 9px #62ffd1cc!important}
 #artsHUD .arts-meter.matter{--meter-color:#a26ad9!important}
 #artsHUD .arts-meter.armor{grid-column:1/-1;--meter-color:#b7cad7!important}
 #artsHUD .arts-meter label{display:flex!important;flex-wrap:wrap!important;justify-content:space-between!important;gap:2px 6px!important;white-space:normal!important;color:#f4f7ff!important;font-size:clamp(10px,1.3vw,14px)!important;line-height:1.35!important;margin:0!important}
