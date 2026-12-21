@@ -34304,14 +34304,22 @@ function compress(im,max,b){
 }
 function validImg(s){return typeof s==='string'&&/^data:image\/(?:png|webp|jpeg);base64,[a-zA-Z0-9+/=]+$/.test(s)}
 async function send(){
- const a=draft,t=now(),g=a.mode===3;
+ const a=draft,g=a.mode===3;
  if((a.openCall||a.pub)&&ArtOps190.blocked('post'))throw Error('現在は投稿が制限されています');if(!g&&a.limit>a.days*3600)throw Error('提出期限を長くしてください');
  if(!a.openCall)await checkTarget(a.to,g);
  if(a.pub){
   if(a.adult&&!await adultIQ())throw Error('美術館と共通の年齢確認が必要です');
-  await ArtOps190.agree('museum190',who);
+  try{await ArtOps190.agree('museum190',who)}
+  catch(err){if(iqDenied(err))throw Error('公開規約の同意を確認・保存できませんでした（IQ-規約）。');throw err}
   if(!confirm((a.openCall?'依頼文・参考画像と提出作品':'提出後の依頼文と作品')+'を'+scopeName(a)+'にします。'+(a.adult?'18歳以上のみ閲覧できます。':'')+'よろしいですか？'))return
  }
+ if(!g){
+  if(!navigator.onLine)throw Error('オフラインです。接続を確認してください。');
+  if(ArtSocial.authUid()!==who)throw Error('ログイン状態が変わりました。イラストクエストを開き直してください。');
+  const clockSnap=await online().ref('.info/serverTimeOffset').once('value');
+  if(Number.isFinite(clockSnap.val()))offset=clockSnap.val()
+ }
+ const t=now();
  let j={...a,created:t,at:t,until:g?0:t+a.days*3600000,id:newid(),from:who,s:g?'work':'wait',start:g?t:0,by:who};
  if(j.colors)j.ban=[...new Set([...j.ban,5,6])];
  delete j.open;delete j.days;if(j.openCall){if(!j.note.trim()&&!j.ref)throw Error('依頼文か参考画像を追加してください');return publishBoard(j)}
@@ -34504,11 +34512,30 @@ function pack(j){
  const data={hasRef:!!j.ref};for(const k of ['note','ban','layers','colors','width','pen','limit','size','undo','level'])data[k]=j[k];
  return JSON.stringify(data)
 }
+function iqDenied(err){return /permission|access.denied/i.test(String(err?.code)+' '+String(err?.message))}
+async function explainBoardDenial(j){
+ const uid=j.from;
+ if(ArtSocial.authUid()!==uid)return 'ログイン状態が変わりました。イラストクエストを開き直してください。';
+ try{
+  const load=async key=>(await online().ref('artopia_ops_v1/'+key).once('value')).val();
+  const [state,maint,agreed,age]=await Promise.all([load('state/'+uid),load('switches/maintenance/until'),load('agreements/'+uid+'/museum190'),j.adult?load('age/'+uid):true]);
+  if(maint>now())return '現在メンテナンス中のため、公開募集を投稿できません。';
+  for(const [key,title] of [['ban','アカウント'],['online','オンライン機能'],['chat','チャット'],['post','投稿']])if(state?.[key]?.until>now())return title+'に利用制限があるため、公開募集を投稿できません。運営からのお知らせをご確認ください。';
+  if(!agreed)return '公開規約への同意が保存されていません（IQ-規約）。もう一度「募集を公開」を押してください。';
+  if(age!==true)return 'センシティブな依頼は美術館の年齢確認が必要です（IQ-年齢）。';
+ }catch{return 'Firebaseが公開募集を拒否し、利用状態を取得できませんでした（IQ-確認）。'}
+ return 'Firebaseが募集内容または一覧への保存を拒否しました（IQ-公開'+(j.ref?'・画像あり':'・画像なし')+'）。入力内容は残っています。'
+}
 async function publishBoard(j){
- const {at,from,mode,until,pub,cap}=j;
+ const {from,mode,until,pub,cap}=j;
+ const at={'.sv':'timestamp'};
  const b={at,from,mode,until,pub,cap,adult:!!j.adult,body:pack(j)};
  if(j.ref)b.ref=j.ref;
- await remote.update({['b/'+j.id]:b,['idx/b/'+j.id]:at});await showFeed('b');show('募集を公開しました')
+ try{await remote.update({['b/'+j.id]:b,['idx/b/'+j.id]:at})}
+ catch(err){if(!iqDenied(err))throw err;throw Error(await explainBoardDenial(j))}
+ draft=null;
+ try{await showFeed('b');show('募集を公開しました')}
+ catch{frame('error',blank('公開は完了しました。一覧の読み込みに失敗しました。再投稿は不要です。')+btn('board','一覧を再読み込み'),'close')}
 }
 function countText(j){return j.cap?'先着 '+j.cap+' 人 ・ 残り '+Math.max(0,j.cap-j.tally)+' 枠':'人数無制限 ・ '+j.tally+' 人受注'}
 const ended=j=>j.closed||j.until<=now()||j.cap&&j.tally>=j.cap;
@@ -34667,7 +34694,15 @@ async function act(key){
 }
 let busy=false;
 host.onclick=async ev=>{const b=ev.target.closest('[data-a]');if(!b||busy)return;busy=true;
- try{await act(b.dataset.a)}catch(err){console.warn('IQ',err);show(/permission/i.test(err.message)?'現在の受付設定または権限では実行できません':err.message||'操作できませんでした')}finally{busy=false}};
+ try{
+  $('#iqSendError')?.remove();await act(b.dataset.a)
+ }catch(err){
+  console.warn('IQ',err);
+  const text=iqDenied(err)?'Firebaseがこの操作を拒否しました（IQ-'+b.dataset.a.split(':')[0]+'）。':err.message||'操作できませんでした';
+  if(b.dataset.a==='send'&&b.isConnected){
+   const error=D.createElement('p');error.id='iqSendError';error.className='hint';error.setAttribute('role','alert');error.textContent=text;b.parentElement.before(error);error.scrollIntoView({block:'nearest'})
+  }else show(text)
+ }finally{busy=false}};
 host.addEventListener('keydown',ev=>{if(ev.key!=='Escape')ev.stopPropagation()});
 host.oncancel=ev=>{ev.preventDefault();if(!busy)host.querySelector('.top button')?.click()};
 D.addEventListener('visibilitychange',()=>{if(D.hidden&&desk)saveDesk().catch(()=>{})});
